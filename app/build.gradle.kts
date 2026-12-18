@@ -41,7 +41,8 @@ android {
 
     defaultConfig {
         applicationId = "com.devduford.tv.rommulus"
-        minSdk = 26
+        // Fire OS 6 (Fire TV Stick 2nd/3rd gen, 4K 1st gen) is Android 7.1.
+        minSdk = 25
         targetSdk = 36
         versionCode = 5001
         versionName = "0.5.1"
@@ -143,6 +144,8 @@ android {
     }
 
     compileOptions {
+        // java.time and java.nio.file are only built in from API 26.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -168,6 +171,8 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
+
     // Shared domain (Linux port Phase 1)
     implementation(project(":shared:domain"))
     implementation(project(":shared:network"))

@@ -2508,7 +2508,9 @@ internal class NativeStreamAudioBridge {
                     .build(),
             )
             .setBufferSizeInBytes(minBuf)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .apply {
+                if (android.os.Build.VERSION.SDK_INT >= 26) setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            }
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
 

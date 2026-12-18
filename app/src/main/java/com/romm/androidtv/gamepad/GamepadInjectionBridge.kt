@@ -143,7 +143,8 @@ class GamepadInjectionBridge(
 
         // Verify the AndroidX API actually works by checking for the runtime marker
         // after the first page load on the trusted origin.
-        val originalClient = webView.webViewClient
+        // WebView.getWebViewClient() only exists from API 26.
+        val originalClient = if (android.os.Build.VERSION.SDK_INT >= 26) webView.webViewClient else WebViewClient()
         val verifierClient = object : WebViewClient() {
             private var verified = false
             private var verificationScheduled = false
