@@ -103,6 +103,8 @@ import com.romm.androidtv.emulation.model.sha256Hex
 import com.romm.androidtv.emulation.nativehost.NativeLibretroHost
 import com.romm.androidtv.emulation.touch.TouchControllerOverlay
 import com.romm.androidtv.emulation.touch.TouchInputCoordinator
+import com.romm.androidtv.remotepad.RemotePadConnectScreen
+import com.romm.androidtv.remotepad.RemotePadHost
 import com.romm.androidtv.emulation.video.EmulationSurface
 import com.romm.androidtv.emulation.video.VideoOptionsDialog
 import com.romm.androidtv.library.ui.tvButtonFocus
@@ -212,6 +214,23 @@ class EmulationActivity : ComponentActivity() {
             host.nativeUpdateInputState(buttonMasks, analogValues)
         }
     }
+
+    /** Phones acting as controllers. Read from network threads, hence the volatile mirror. */
+    private var remotePadHost: RemotePadHost? = null
+    /** Starts and stops the pad server in order, off the main thread. */
+    private val remotePadLifecycle = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var gameplayInputActive = false
+
+    /** Ports taken by real gamepads; the TV remote never blocks a phone from being player one. */
+    private fun gamepadPorts(): Set<Int> = runCatching {
+        controllerRouter.assignedPhysicalDeviceIds().withIndex()
+            .filter { (_, id) ->
+                id >= 0 && ((InputDevice.getDevice(id)?.sources ?: 0) and InputDevice.SOURCE_JOYSTICK) ==
+                    InputDevice.SOURCE_JOYSTICK
+            }
+            .map { it.index }
+            .toSet()
+    }.getOrDefault(emptySet())
 
     private val inputAdapter: LibretroInputAdapter by lazy {
         LibretroInputAdapter(controllerRouter) { ports ->
@@ -731,6 +750,32 @@ class EmulationActivity : ComponentActivity() {
 
         this.savePath = savePath
 
+        if (sessionStarted) {
+            val padHost = RemotePadHost(
+                context = this,
+                coreId = coreId,
+                occupiedPorts = ::gamepadPorts,
+                gameplayActive = { gameplayInputActive },
+                connectScreenOpen = { pauseOverlay.value == PauseOverlay.PHONE_CONTROLLERS },
+                onPadState = touchCoordinator::onRemotePad,
+                onStartPressed = {
+                    runOnUiThread {
+                        if (pauseOverlay.value == PauseOverlay.PHONE_CONTROLLERS) {
+                            pauseOverlay.value = PauseOverlay.CLOSED
+                        }
+                    }
+                },
+            )
+            remotePadHost = padHost
+            lifecycleScope.launch { pauseOverlay.collect { padHost.setMenuOpen(it != PauseOverlay.CLOSED) } }
+            // A TV without a gamepad can only be played with a phone, so offer that right away.
+            if (savedInstanceState == null && padHost.isSupported && pauseOverlay.value == PauseOverlay.CLOSED &&
+                !packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN) && gamepadPorts().isEmpty()
+            ) {
+                pauseOverlay.value = PauseOverlay.PHONE_CONTROLLERS
+            }
+        }
+
         // The hardware capability is authoritative. The persisted global preference is collected
         // in Compose so toggling it from the pause menu takes effect immediately.
         val hasTouchscreen = packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
@@ -770,6 +815,7 @@ class EmulationActivity : ComponentActivity() {
                             onSetSharpFilterEnabled = ::setSharpFilterEnabled,
                             onSetOnScreenControlsEnabled = ::setOnScreenControlsEnabled,
                             onSetTouchControlHapticsEnabled = ::setTouchControlHapticsEnabled,
+                            remotePadHost = remotePadHost,
                             onStop = { finishAndDeliverResult() },
                             onQuitAnywayAfterSaveFailure = { finishAndDeliverResult(forceQuitOnSaveFailure = true) },
                             onSetNativePaused = { paused -> host.nativeSetPaused(paused) },
@@ -799,6 +845,7 @@ class EmulationActivity : ComponentActivity() {
                         applyImmersiveMode(
                             routingActive || overlayState == PauseOverlay.TOUCH_CONTROLLER_SETTINGS,
                         )
+                        gameplayInputActive = routingActive
                         touchCoordinator.setRoutingEnabled(routingActive)
                         if (!routingActive) touchCoordinator.resetTouch()
                     }
@@ -1086,6 +1133,8 @@ class EmulationActivity : ComponentActivity() {
             // Bounded wait so shutdown never hangs if the core is stalled.
         }
         checkpointExecutor.shutdownNow()
+        stopRemotePads()
+        remotePadLifecycle.shutdown()
         if (!isFinishing) {
             checkpointIfRunning()
         }
@@ -1159,7 +1208,27 @@ class EmulationActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // TVs accept phones during every game; phones and tablets only once the screen is opened.
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) startRemotePads()
+    }
+
+    private fun startRemotePads() {
+        val host = remotePadHost ?: return
+        remotePadLifecycle.execute {
+            host.start()
+            host.setMenuOpen(pauseOverlay.value != PauseOverlay.CLOSED)
+        }
+    }
+
+    private fun stopRemotePads() {
+        val host = remotePadHost ?: return
+        remotePadLifecycle.execute { host.stop() }
+    }
+
     override fun onStop() {
+        stopRemotePads()
         // When gameplay leaves the foreground (returned to launcher, or finishing
         // the activity), restore normal system-bar visibility so the user sees
         // status/navigation chrome again on the next screen. The Compose
@@ -1322,6 +1391,7 @@ internal fun pauseOverlayOnBackground(current: PauseOverlay): PauseOverlay = whe
     PauseOverlay.CLOSED -> PauseOverlay.MENU
     PauseOverlay.MENU,
     PauseOverlay.CONTROLLER_MENU,
+    PauseOverlay.PHONE_CONTROLLERS,
     PauseOverlay.VIDEO_OPTIONS,
     PauseOverlay.CONTROLLER_SETTINGS,
     PauseOverlay.TOUCH_CONTROLLER_SETTINGS -> current
@@ -1384,6 +1454,7 @@ private fun EmulationScreen(
     onSetSharpFilterEnabled: (Boolean) -> Boolean,
     onSetOnScreenControlsEnabled: (Boolean) -> Unit,
     onSetTouchControlHapticsEnabled: (Boolean) -> Unit,
+    remotePadHost: RemotePadHost?,
     onStop: () -> Unit,
     onQuitAnywayAfterSaveFailure: () -> Unit,
     onSetNativePaused: (Boolean) -> Unit,
@@ -1547,6 +1618,14 @@ private fun EmulationScreen(
                         pauseMenuFocusTarget = PauseMenuFocusTarget.CONTROLLER_SETTINGS
                         pauseOverlay.value = controllerSettingsTransition(hasTouchscreen)
                     },
+                    onOpenPhoneControllers = if (remotePadHost?.isSupported == true) {
+                        {
+                            pauseMenuFocusTarget = PauseMenuFocusTarget.PHONE_CONTROLLERS
+                            pauseOverlay.value = PauseOverlay.PHONE_CONTROLLERS
+                        }
+                    } else {
+                        null
+                    },
                     onQuit = onStop,
                 )
             }
@@ -1576,6 +1655,20 @@ private fun EmulationScreen(
                         persistenceError = false
                         pauseOverlay.value = PauseOverlay.MENU
                     },
+                )
+            }
+
+            if (overlayState == PauseOverlay.PHONE_CONTROLLERS && remotePadHost != null) {
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        remotePadHost.start()
+                        remotePadHost.setMenuOpen(true)
+                    }
+                }
+                val padState by remotePadHost.state.collectAsState()
+                RemotePadConnectScreen(
+                    state = padState,
+                    onPlay = { pauseOverlay.value = PauseOverlay.CLOSED },
                 )
             }
 
@@ -1652,6 +1745,8 @@ enum class PauseOverlay {
     MENU,
     /** Touchscreen-only controller-settings menu; the core stays paused. */
     CONTROLLER_MENU,
+    /** QR code and code for using phones as controllers; the core stays paused. */
+    PHONE_CONTROLLERS,
     /** The shared video-options dialog is visible; the core stays paused. */
     VIDEO_OPTIONS,
     /** The shared controller-settings subpage is visible; the core stays paused. */
@@ -1669,6 +1764,7 @@ enum class PauseMenuFocusTarget {
     RESUME,
     VIDEO_OPTIONS,
     CONTROLLER_SETTINGS,
+    PHONE_CONTROLLERS,
     QUIT,
 }
 
@@ -1681,6 +1777,7 @@ internal fun quickBackTransition(current: PauseOverlay): PauseOverlay = when (cu
     PauseOverlay.CLOSED -> PauseOverlay.MENU
     PauseOverlay.MENU -> PauseOverlay.CLOSED
     PauseOverlay.CONTROLLER_MENU -> PauseOverlay.MENU
+    PauseOverlay.PHONE_CONTROLLERS -> PauseOverlay.CLOSED
     PauseOverlay.VIDEO_OPTIONS -> PauseOverlay.MENU
     PauseOverlay.CONTROLLER_SETTINGS -> PauseOverlay.MENU
     PauseOverlay.TOUCH_CONTROLLER_SETTINGS -> PauseOverlay.MENU
@@ -1768,7 +1865,7 @@ private fun SaveFailureOverlay(onRetry: () -> Unit, onQuitAnyway: () -> Unit) {
                 ) { Text(stringResource(R.string.ui_retry)) }
                 Spacer(modifier = Modifier.width(16.dp))
                 TvOutlinedButton(onClick = onQuitAnyway) {
-                    Text("Quit anyway")
+                    Text(stringResource(R.string.quit_anyway))
                 }
             }
         }
@@ -1796,6 +1893,7 @@ private fun PauseMenuOverlay(
     onResume: () -> Unit,
     onOpenVideoOptions: () -> Unit,
     onOpenControllerSettings: () -> Unit,
+    onOpenPhoneControllers: (() -> Unit)?,
     onQuit: () -> Unit,
 ) {
     var showQuitConfirm by remember { mutableStateOf(false) }
@@ -1805,6 +1903,7 @@ private fun PauseMenuOverlay(
     val resumeFocusRequester = remember { FocusRequester() }
     val videoOptionsFocusRequester = remember { FocusRequester() }
     val controllerSettingsFocusRequester = remember { FocusRequester() }
+    val phoneControllersFocusRequester = remember { FocusRequester() }
     val quitFocusRequester = remember { FocusRequester() }
 
     // Explicit focus-target mapping: when the menu is enabled, request focus on the item the
@@ -1817,6 +1916,8 @@ private fun PauseMenuOverlay(
             PauseMenuFocusTarget.RESUME -> resumeFocusRequester.requestFocus()
             PauseMenuFocusTarget.VIDEO_OPTIONS -> videoOptionsFocusRequester.requestFocus()
             PauseMenuFocusTarget.CONTROLLER_SETTINGS -> controllerSettingsFocusRequester.requestFocus()
+            PauseMenuFocusTarget.PHONE_CONTROLLERS ->
+                if (onOpenPhoneControllers != null) phoneControllersFocusRequester.requestFocus()
             PauseMenuFocusTarget.QUIT -> quitFocusRequester.requestFocus()
         }
     }
@@ -1868,6 +1969,14 @@ private fun PauseMenuOverlay(
                 modifier = Modifier.fillMaxWidth().focusRequester(controllerSettingsFocusRequester),
             ) { Text(stringResource(R.string.pause_menu_controller_settings)) }
             Spacer(modifier = Modifier.height(8.dp))
+            if (onOpenPhoneControllers != null) {
+                TvOutlinedButton(
+                    onClick = onOpenPhoneControllers,
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth().focusRequester(phoneControllersFocusRequester),
+                ) { Text(stringResource(R.string.pad_title)) }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             TvOutlinedButton(
                 onClick = { showQuitConfirm = true },
                 enabled = enabled,
@@ -1879,19 +1988,19 @@ private fun PauseMenuOverlay(
     if (showQuitConfirm) {
         AlertDialog(
             onDismissRequest = { showQuitConfirm = false },
-            title = { Text("Quit game?") },
-            text = { Text("Are you sure you want to quit?") },
+            title = { Text(stringResource(R.string.quit_title)) },
+            text = { Text(stringResource(R.string.quit_body)) },
             confirmButton = {
                 TextButton(
                     onClick = { showQuitConfirm = false; onQuit() },
                     modifier = Modifier.tvButtonFocus(),
-                ) { Text("Yes") }
+                ) { Text(stringResource(R.string.quit_yes)) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { showQuitConfirm = false },
                     modifier = Modifier.tvButtonFocus(),
-                ) { Text("No") }
+                ) { Text(stringResource(R.string.quit_no)) }
             },
         )
     }

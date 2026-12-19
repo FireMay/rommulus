@@ -14,6 +14,8 @@ class EmulationInputRoutingPolicyTest {
         assertThat(shouldRouteGameplayInput(true, PauseOverlay.VIDEO_OPTIONS, false)).isFalse()
         assertThat(shouldRouteGameplayInput(true, PauseOverlay.CONTROLLER_SETTINGS, false)).isFalse()
         assertThat(shouldRouteGameplayInput(true, PauseOverlay.TOUCH_CONTROLLER_SETTINGS, false)).isFalse()
+        assertThat(shouldRouteGameplayInput(true, PauseOverlay.PHONE_CONTROLLERS, false)).isFalse()
+        assertThat(quickBackTransition(PauseOverlay.PHONE_CONTROLLERS)).isEqualTo(PauseOverlay.CLOSED)
         assertThat(shouldRouteGameplayInput(true, PauseOverlay.CLOSED, true)).isFalse()
         assertThat(shouldRouteGameplayInput(false, PauseOverlay.CLOSED, false)).isFalse()
     }

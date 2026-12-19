@@ -17,6 +17,9 @@ import com.romm.androidtv.controller.model.LogicalControl
  * pushes it to the native host via [nativeUpdate], which is expected to call
  * [com.romm.androidtv.emulation.nativehost.NativeLibretroHost.nativeUpdateInputState].
  *
+ * Phones used as controllers ([onRemotePad]) may drive any port and are merged on top.
+ * They report from network threads, hence the synchronization.
+ *
  * The coordinator never pushes while [routingEnabled] is false. The caller gates
  * this from the gameplay-active policy (paused / configuration overlays / save-failure
  * UI all disable routing) and calls [resetTouch] when a blocking overlay opens, the
@@ -29,6 +32,7 @@ class TouchInputCoordinator(
     private val touchState = TouchControllerState()
     private var physicalPorts: List<LibretroPadState> =
         List(ControllerSlot.SLOT_COUNT) { LibretroPadState.NEUTRAL }
+    private val remotePorts = Array(ControllerSlot.SLOT_COUNT) { LibretroPadState.NEUTRAL }
     private var routingEnabled = false
 
     /**
@@ -36,6 +40,7 @@ class TouchInputCoordinator(
      * pushes the current merged state so a freshly-resumed session starts clean rather
      * than waiting for the next physical/touch event.
      */
+    @Synchronized
     fun setRoutingEnabled(enabled: Boolean) {
         val wasEnabled = routingEnabled
         routingEnabled = enabled
@@ -43,26 +48,38 @@ class TouchInputCoordinator(
     }
 
     /** Physical controller slots update (from [com.romm.androidtv.controller.LibretroInputAdapter]). */
+    @Synchronized
     fun onPhysicalPorts(ports: List<LibretroPadState>) {
         physicalPorts = ports
         push()
     }
 
     /** A touch button was pressed (true) or released (false). */
+    @Synchronized
     fun onTouchButton(logical: LogicalControl, pressed: Boolean) {
         touchState.setButton(logical, pressed)
         push()
     }
 
     /** A touch axis value changed (already normalized to [-1f, 1f]). */
+    @Synchronized
     fun onTouchAxis(logical: LogicalControl, value: Float) {
         touchState.setAxis(logical, value)
         push()
     }
 
     /** Clears all touch state and pushes the resulting (physical-only) state. */
+    @Synchronized
     fun resetTouch() {
         touchState.reset()
+        push()
+    }
+
+    /** Complete state of the phone controlling [port]; neutral when it disconnects. */
+    @Synchronized
+    fun onRemotePad(port: Int, state: LibretroPadState) {
+        if (port !in remotePorts.indices || remotePorts[port] == state) return
+        remotePorts[port] = state
         push()
     }
 
@@ -80,11 +97,12 @@ class TouchInputCoordinator(
         val buttonMasks = IntArray(ControllerSlot.SLOT_COUNT)
         val analogValues = IntArray(ControllerSlot.SLOT_COUNT * 4)
         for (port in 0 until ControllerSlot.SLOT_COUNT) {
-            val state = if (port == 0) {
+            val local = if (port == 0) {
                 mergedPort0
             } else {
                 ports.getOrElse(port) { LibretroPadState.NEUTRAL }
             }
+            val state = local.mergedWith(remotePorts[port])
             buttonMasks[port] = state.buttonsMask
             analogValues[port * 4 + 0] = state.leftX
             analogValues[port * 4 + 1] = state.leftY
@@ -93,6 +111,18 @@ class TouchInputCoordinator(
         }
         nativeUpdate(buttonMasks, analogValues)
     }
+}
+
+/** Combines two sources for one player: any pressed button counts, the stronger axis wins. */
+internal fun LibretroPadState.mergedWith(other: LibretroPadState): LibretroPadState {
+    fun stronger(a: Int, b: Int) = if (kotlin.math.abs(b) > kotlin.math.abs(a)) b else a
+    return LibretroPadState(
+        buttonsMask = buttonsMask or other.buttonsMask,
+        leftX = stronger(leftX, other.leftX),
+        leftY = stronger(leftY, other.leftY),
+        rightX = stronger(rightX, other.rightX),
+        rightY = stronger(rightY, other.rightY),
+    )
 }
 
 /** RetroPad bit position -> [LogicalControl], inverse of [LibretroPadMapper]'s press() calls. */

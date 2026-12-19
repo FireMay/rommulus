@@ -1,5 +1,10 @@
 package com.romm.androidtv.library.ui
 
+import com.romm.androidtv.remotepad.RemotePadActivity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.filled.SportsEsports
+import android.content.Intent
 import com.romm.androidtv.R
 import androidx.compose.ui.res.stringResource
 import androidx.annotation.StringRes
@@ -120,6 +125,7 @@ fun LibraryScaffold(
                     .padding(bottom = BottomBarHeight),
             ) {
                 content()
+                PhoneControllerButton(current, Modifier.align(Alignment.BottomEnd))
             }
             BottomNavBar(
                 selected = current,
@@ -152,6 +158,7 @@ fun LibraryScaffold(
                 .offset(x = contentOffset),
         ) {
             content()
+            PhoneControllerButton(current, Modifier.align(Alignment.BottomEnd))
         }
         NavRail(
             selected = current,
@@ -162,6 +169,22 @@ fun LibraryScaffold(
             onExpandedChange = { railHasFocus = it },
         )
     }
+}
+
+/** Home-screen shortcut that turns a phone or tablet into a controller for the TV. */
+@Composable
+private fun PhoneControllerButton(current: NavDestination, modifier: Modifier) {
+    val device = currentDeviceProfile()
+    if (current != NavDestination.HOME || device.isTv || !device.hasTouchscreen) return
+    val context = LocalContext.current
+    ExtendedFloatingActionButton(
+        onClick = { context.startActivity(Intent(context, RemotePadActivity::class.java)) },
+        containerColor = RommTvColors.Romm600,
+        contentColor = Color.White,
+        icon = { Icon(Icons.Filled.SportsEsports, contentDescription = null) },
+        text = { Text(stringResource(R.string.pad_home_button)) },
+        modifier = modifier.padding(16.dp),
+    )
 }
 
 @Composable

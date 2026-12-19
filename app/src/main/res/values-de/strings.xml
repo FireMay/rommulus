@@ -575,4 +575,39 @@
     <string name="ui_platform_fallback">Plattform</string>
     <string name="ui_collection_fallback">Sammlung</string>
     <string name="ui_game_file_number">Spieldatei #%1$s</string>
+
+    <!-- Phones as controllers -->
+    <string name="pad_title">Handys als Controller</string>
+    <string name="pad_home_button">Controller für den Fernseher</string>
+    <string name="pad_qr_description">QR-Code zum Verbinden eines Handys</string>
+    <string name="pad_with_app">Mit der App: RomMulus auf dem Handy öffnen, „Controller für den Fernseher“ antippen und diesen Code eingeben:</string>
+    <string name="pad_without_app">Ohne App: QR-Code mit der Kamera scannen. Das Handy muss im selben WLAN sein.</string>
+    <string name="pad_nobody_yet">Noch kein Handy verbunden</string>
+    <string name="pad_player_connected">Spieler %1$s: %2$s</string>
+    <string name="pad_press_start">Drücke START auf dem Handy, um loszuspielen.</string>
+    <string name="pad_play">Losspielen</string>
+    <string name="pad_no_network">Kein Heimnetz gefunden. Verbinde dieses Gerät mit dem WLAN.</string>
+    <string name="pad_searching">Suche nach dem Fernseher… Starte dort ein Spiel in RomMulus. Beide Geräte müssen im selben WLAN sein.</string>
+    <string name="pad_enter_address">Nicht gefunden? Adresse eingeben</string>
+    <string name="pad_address_label">Adresse des Fernsehers, z. B. 192.168.178.50</string>
+    <string name="pad_bad_address">Bitte gib eine Adresse aus deinem Heimnetz ein, z. B. 192.168.178.50.</string>
+    <string name="pad_connect">Verbinden</string>
+    <string name="pad_connecting">Verbindung mit %1$s…</string>
+    <string name="pad_enter_code">Gib den Code ein, der auf dem Fernseher steht. Siehst du keinen, öffne dort das Pausenmenü und wähle „Handys als Controller“.</string>
+    <string name="pad_code_label">Code</string>
+    <string name="pad_wrong_code">Der Code stimmt nicht.</string>
+    <string name="pad_code_needed">Der Fernseher kennt dieses Handy nicht mehr. Bitte gib den Code noch einmal ein.</string>
+    <string name="pad_locked">Zu viele falsche Codes. Bitte warte 30 Sekunden.</string>
+    <string name="pad_link_expired">Dieser Link ist abgelaufen. Scanne den QR-Code noch einmal.</string>
+    <string name="pad_lost">Die Verbindung zum Fernseher ist weg. Sobald dort ein Spiel läuft, wird sie wiederhergestellt.</string>
+    <string name="pad_full">Alle Plätze sind schon belegt.</string>
+    <string name="pad_other_device">Anderes Gerät wählen</string>
+    <string name="pad_player">Spieler %1$s</string>
+    <string name="pad_menu_open">Menü auf dem Fernseher offen</string>
+    <string name="pad_update_app">RomMulus auf diesem Handy kennt diese Konsole noch nicht. Bitte aktualisiere die App.</string>
+    <string name="quit_anyway">Trotzdem beenden</string>
+    <string name="quit_title">Spiel beenden?</string>
+    <string name="quit_body">Möchtest du das Spiel wirklich beenden?</string>
+    <string name="quit_yes">Ja</string>
+    <string name="quit_no">Nein</string>
 </resources>

@@ -600,4 +600,39 @@
     <string name="ui_platform_fallback">Platform</string>
     <string name="ui_collection_fallback">Collection</string>
     <string name="ui_game_file_number">Game File #%1$s</string>
+
+    <!-- Phones as controllers -->
+    <string name="pad_title">Phones as controllers</string>
+    <string name="pad_home_button">Controller for the TV</string>
+    <string name="pad_qr_description">QR code for connecting a phone</string>
+    <string name="pad_with_app">With the app: open RomMulus on your phone, tap \"Controller for the TV\" and enter this code:</string>
+    <string name="pad_without_app">Without the app: scan the QR code with the camera. The phone must be on the same Wi-Fi.</string>
+    <string name="pad_nobody_yet">No phone connected yet</string>
+    <string name="pad_player_connected">Player %1$s: %2$s</string>
+    <string name="pad_press_start">Press START on the phone to play.</string>
+    <string name="pad_play">Play</string>
+    <string name="pad_no_network">No home network found. Connect this device to your Wi-Fi.</string>
+    <string name="pad_searching">Looking for a TV… Start a game in RomMulus there. Both devices must be on the same Wi-Fi.</string>
+    <string name="pad_enter_address">Not found? Enter the address</string>
+    <string name="pad_address_label">Address of the TV, e.g. 192.168.178.50</string>
+    <string name="pad_bad_address">Please enter an address from your home network, e.g. 192.168.178.50.</string>
+    <string name="pad_connect">Connect</string>
+    <string name="pad_connecting">Connecting to %1$s…</string>
+    <string name="pad_enter_code">Enter the code shown on the TV. If you can\'t see it, open the pause menu there and choose \"Phones as controllers\".</string>
+    <string name="pad_code_label">Code</string>
+    <string name="pad_wrong_code">That code is not correct.</string>
+    <string name="pad_code_needed">The TV no longer knows this phone. Please enter the code again.</string>
+    <string name="pad_locked">Too many wrong codes. Please wait 30 seconds.</string>
+    <string name="pad_link_expired">This link has expired. Scan the QR code again.</string>
+    <string name="pad_lost">The connection to the TV was lost. It will reconnect as soon as a game is running there.</string>
+    <string name="pad_full">All player slots are taken.</string>
+    <string name="pad_other_device">Choose another device</string>
+    <string name="pad_player">Player %1$s</string>
+    <string name="pad_menu_open">Menu open on the TV</string>
+    <string name="pad_update_app">This phone\'s RomMulus does not know this console yet. Please update the app.</string>
+    <string name="quit_anyway">Quit anyway</string>
+    <string name="quit_title">Quit game?</string>
+    <string name="quit_body">Are you sure you want to quit?</string>
+    <string name="quit_yes">Yes</string>
+    <string name="quit_no">No</string>
 </resources>

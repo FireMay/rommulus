@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Keeps Wi-Fi responsive while this phone is a controller; neither needs a prompt. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- TV feature declarations -->
     <uses-feature
         android:name="android.software.leanback"
@@ -72,6 +76,21 @@
             android:hardwareAccelerated="true"
             android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|uiMode|density"
             android:screenOrientation="sensorLandscape" />
+
+        <!-- This phone as a controller for a game on the TV. Exported for the browser pad's "open in app" link. -->
+        <activity
+            android:name=".remotepad.RemotePadActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|uiMode|density"
+            android:screenOrientation="sensorLandscape">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rommulus" android:host="pad" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".streaming.StreamingActivity"
