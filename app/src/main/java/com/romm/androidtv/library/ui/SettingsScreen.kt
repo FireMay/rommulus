@@ -187,6 +187,8 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+        ServerSearch(autoStart = false, onPick = viewModel::onOriginTextChanged)
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (profile.usePortraitTouchLayout) {
             FlowRow(

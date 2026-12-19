@@ -610,4 +610,9 @@
     <string name="quit_body">Möchtest du das Spiel wirklich beenden?</string>
     <string name="quit_yes">Ja</string>
     <string name="quit_no">Nein</string>
+    <string name="server_search_start">Im Heimnetz suchen</string>
+    <string name="server_search_again">Erneut suchen</string>
+    <string name="server_search_running">Suche deinen RomM-Server im Heimnetz…</string>
+    <string name="server_search_nothing">Kein RomM-Server im Heimnetz gefunden. Bitte gib die Adresse ein.</string>
+    <string name="server_search_result">%1$s verwenden (RomM %2$s)</string>
 </resources>

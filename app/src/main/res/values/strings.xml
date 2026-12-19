@@ -635,4 +635,9 @@
     <string name="quit_body">Are you sure you want to quit?</string>
     <string name="quit_yes">Yes</string>
     <string name="quit_no">No</string>
+    <string name="server_search_start">Search the home network</string>
+    <string name="server_search_again">Search again</string>
+    <string name="server_search_running">Looking for your RomM server in the home network…</string>
+    <string name="server_search_nothing">No RomM server found in the home network. Please enter the address.</string>
+    <string name="server_search_result">Use %1$s (RomM %2$s)</string>
 </resources>

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.romm.androidtv.library.ui.ControllerFriendlyTextField
 import com.romm.androidtv.library.ui.RommTvColors
+import com.romm.androidtv.library.ui.ServerSearch
 import com.romm.androidtv.platform.WindowWidthClass
 import com.romm.androidtv.platform.currentDeviceProfile
 import com.romm.androidtv.network.RommServerAddress
@@ -221,7 +222,16 @@ private fun ServerStep(
             style = MaterialTheme.typography.bodyMedium,
             color = RommTvColors.TextSecondary,
         )
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        ServerSearch(
+            autoStart = true,
+            focusFirstResult = !hasTouch && state.serverInput.isBlank(),
+            onPick = { origin ->
+                onServerChanged(origin)
+                onValidateServer()
+            },
+        )
+        Spacer(modifier = Modifier.height(16.dp))
 
         ControllerFriendlyTextField(
             value = state.serverInput,
