@@ -330,7 +330,8 @@ fun NavRail(
                     Modifier
                 },
             )
-            .padding(vertical = 24.dp),
+            // Seven entries have to fit a 540 dp high TV, which does not scroll here.
+            .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.Start,
     ) {
         NavDestination.entries.forEach { destination ->
@@ -372,7 +373,7 @@ private fun NavRailItem(
         horizontalArrangement = Arrangement.Start,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .border(
                 width = if (isFocused) 2.dp else 0.dp,
                 color = if (isFocused) RommTvColors.Romm300 else Color.Transparent,
