@@ -1664,6 +1664,7 @@ bool retro_serialize(void *data, size_t size)
 
 bool retro_unserialize(const void *data, size_t size)
 {
+    bit_to_send1 = bit_to_send2 = true;
     for (int i = 0; i < emulated_devices; i++) {
         size_t state_size = GB_get_save_state_size(&gameboy[i]);
         if (state_size > size) {
@@ -1673,6 +1674,17 @@ bool retro_unserialize(const void *data, size_t size)
         if (GB_load_state_from_buffer(&gameboy[i], data, state_size)) {
             return false;
         }
+
+        /* RomMulus: these live outside the saved sections. Left over from
+           before the load they shift the timing, and two devices starting
+           from the same state would drift apart. */
+        gameboy[i].pending_cycles = 0;
+        gameboy[i].cycles_since_run = 0;
+        gameboy[i].cycles_since_last_sync = 0;
+        gameboy[i].apu_output.sample_cycles = 0;
+        gameboy[i].apu_output.sample_fraction = 0;
+        gameboy[i].apu_output.cycles_since_render = 0;
+        gameboy[i].apu_output.square_sweep_disable_stepping = false;
 
         size -= state_size;
         data = ((uint8_t *)data) + state_size;

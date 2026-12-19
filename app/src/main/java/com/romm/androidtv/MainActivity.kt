@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.romm.androidtv.auth.AuthRepository
@@ -530,6 +531,49 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    /** How the next game is to be started (joined, linked, or handed over), and for which game. */
+    private var specialLaunch: Pair<Long, Bundle>? = null
+
+    private val deviceName: String by lazy {
+        runCatching { android.provider.Settings.Global.getString(contentResolver, "device_name") }.getOrNull()
+            ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
+    }
+
+    private val together: com.romm.androidtv.together.LibraryTogether by lazy {
+        com.romm.androidtv.together.LibraryTogether(
+            scope = lifecycleScope,
+            api = com.romm.androidtv.romm.HandoverApi(buildBearerAuthClient(clientTokenStore)) { currentOrigin },
+            deviceName = deviceName,
+            cacheDir = cacheDir,
+            stage = { romId -> (romRepository.stageForLaunch(romId) as? StagingOutcome.Success)?.launchSpec },
+            launch = { romId, extras ->
+                specialLaunch = romId to extras
+                // The detail page shows progress and any problem while the game is prepared.
+                selectedRomId = romId
+                gameDetailOriginRomId = romId
+                gameDetailHomeShelf = null
+                gameDetailParent = Screen.NATIVE_HOME
+                currentScreen = Screen.NATIVE_GAME_DETAIL
+                nativeLibraryOnPlay(romId)
+            },
+            notify = { message -> android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show() },
+        )
+    }
+
+    private fun openInvite(intent: Intent?) {
+        val invite = com.romm.androidtv.together.Invite.parse(
+            intent?.getStringExtra(com.romm.androidtv.together.JoinActivity.EXTRA_CODE),
+            intent?.getStringExtra(com.romm.androidtv.together.JoinActivity.EXTRA_ADDRESS),
+        ) ?: return
+        intent?.removeExtra(com.romm.androidtv.together.JoinActivity.EXTRA_CODE)
+        if (appMode == OnboardingRoutingPolicy.AppMode.MAIN) together.openInvite(invite)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openInvite(intent)
+    }
+
     // Phase B: ActivityResultLauncher for EmulationActivity result.
     private lateinit var emulationLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
 
@@ -564,6 +608,10 @@ class MainActivity : ComponentActivity() {
         com.romm.androidtv.library.ui.NavDestination.DOWNLOADED -> Screen.NATIVE_DOWNLOADED
         com.romm.androidtv.library.ui.NavDestination.SEARCH -> Screen.NATIVE_SEARCH
         com.romm.androidtv.library.ui.NavDestination.SETTINGS -> Screen.NATIVE_SETTINGS
+        com.romm.androidtv.library.ui.NavDestination.JOIN -> {
+            together.openJoin()
+            currentScreen
+        }
     }
 
     private fun returnFromGameDetail() {
@@ -720,6 +768,7 @@ class MainActivity : ComponentActivity() {
         // never delegated to WebView.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (together.visible) return together.close()
                 // Phase 5a (spec section 5.4): during onboarding, Back drives the step machine
                 // (Welcome → finish, Server → Welcome, Credentials → Server). The editing
                 // text-field wrapper consumes Back while a field is focused, so this
@@ -783,6 +832,16 @@ class MainActivity : ComponentActivity() {
             restoreNavigationState(savedInstanceState)
         }
         Log.d(DIAG_TAG, "MainActivity.onCreate: appMode=${appMode.name}")
+        if (savedInstanceState == null) openInvite(intent)
+        lifecycleScope.launch {
+            // Another device may hand a game over at any time while the library is open.
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    if (appMode == OnboardingRoutingPolicy.AppMode.MAIN && preLaunchState == null) together.refreshOffers()
+                    kotlinx.coroutines.delay(8_000)
+                }
+            }
+        }
 
         // Startup: verify existing session via lifecycle-aware coroutine. Runs ONLY in
         // AppMode.MAIN — during onboarding we must not import cookies or verify a session
@@ -1511,6 +1570,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+                if (appMode == OnboardingRoutingPolicy.AppMode.MAIN) together.Overlay()
                 // Input lock during game preparation + fade-to-black transition into emulation.
                 LaunchTransitionOverlay()
             }
@@ -1722,6 +1782,13 @@ class MainActivity : ComponentActivity() {
                 )
                 putExtra(com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_SAVE_PATH, savePath)
                 putExtra(com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_ROM_ID, spec.romId)
+                putExtra(com.romm.androidtv.together.TogetherExtras.GAME, spec.serverSaveFileName.substringBeforeLast('.'))
+                specialLaunch?.takeIf { it.first == spec.romId }?.let { putExtras(it.second) }
+                specialLaunch = null
+                com.romm.androidtv.achievements.AchievementsAccount(this@MainActivity).let { account ->
+                    putExtra(com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_ACHIEVEMENTS_USER, account.user)
+                    putExtra(com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_ACHIEVEMENTS_TOKEN, account.token)
+                }
                 putExtra(
                     com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_ON_SCREEN_CONTROLS_ENABLED,
                     settingsRepository.onScreenGameControlsEnabled(),
@@ -1879,6 +1946,12 @@ class MainActivity : ComponentActivity() {
             controllerAssignmentStore.savePreferredReconnectKeys(restored)
         }
         val sessionId = data.getStringExtra("session_id") ?: return
+        val playedRom = data.getLongExtra("rom_id", -1L)
+        val playedGame = data.getStringExtra(com.romm.androidtv.together.TogetherExtras.GAME).orEmpty()
+        data.getStringExtra(com.romm.androidtv.together.TogetherExtras.RESULT_HANDOVER)?.let { path ->
+            together.send(playedRom, playedGame, data.getStringExtra(com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_CORE_ID).orEmpty(), java.io.File(path))
+        }
+        if (data.getBooleanExtra(com.romm.androidtv.together.TogetherExtras.RESULT_LINK, false)) together.openLink(playedRom, playedGame)
 
         when (result.resultCode) {
             android.app.Activity.RESULT_OK -> {
@@ -2559,6 +2632,19 @@ class MainActivity : ComponentActivity() {
             romId = spec.romId,
             romHash = spec.romHash,
         )
+
+        val joining = specialLaunch?.takeIf {
+            it.first == spec.romId && it.second.getString(com.romm.androidtv.together.TogetherExtras.ROLE) == com.romm.androidtv.together.TogetherExtras.COOP_GUEST
+        }
+        if (joining != null) {
+            // The host's progress is played here, so this player's own save must stay untouched.
+            pendingNativeLaunch = com.romm.androidtv.emulation.model.PendingNativeLaunch(
+                spec = spec,
+                savePath = cacheDir.resolve("together_guest.srm").apply { delete() }.absolutePath,
+                candidateMetadata = null,
+            )
+            return
+        }
 
         lifecycleScope.launch {
             val requiredBios = when (spec.platformSlug) {

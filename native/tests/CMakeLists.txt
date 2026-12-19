@@ -89,6 +89,7 @@ romm_add_engine_test(test_core_library)
 romm_add_engine_test(test_n64_rom)
 romm_add_engine_test(test_save_ram_persistence)
 romm_add_engine_test(test_serialized_state)
+romm_add_engine_test(test_netplay)
 
 function(romm_add_player_test name)
     add_executable(${name} ${name}.cpp)

@@ -22,9 +22,12 @@
 #include <native/engine/HardwareContext.h>
 #include <native/engine/VideoSink.h>
 
+#include "netplay.h"
+
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -91,6 +94,34 @@ public:
     // Returns false on any failure; check lastError().
     bool start(const std::string& corePath, const std::string& systemDir, const std::string& saveDir,
                const std::string& contentPath = "");
+
+    // Starts two Game Boys joined by a link cable inside one core. Both
+    // devices run both consoles; linkPlayer (0 or 1) selects the console this
+    // device shows, hears and saves.
+    bool startLinked(const std::string& corePath, const std::string& systemDir,
+                     const std::string& saveDir, const std::string& firstContent,
+                     const std::string& secondContent, int linkPlayer);
+
+    // The linked console whose save memory memoryData() and friends use.
+    // Defaults to this device's own console.
+    bool restoreLinkedSaveRam(int player, const std::string& savePath);
+
+    NetplaySync& netplay() { return netplay_; }
+
+    // Called on the emulation thread after every frame with the core locked.
+    void setFrameHook(std::function<void()> hook) {
+        std::lock_guard<std::mutex> lock(coreExecutionMutex_);
+        frameHook_ = std::move(hook);
+    }
+    const std::vector<struct retro_memory_descriptor>& memoryDescriptors() const {
+        return environment_.memoryDescriptors();
+    }
+    void* rawMemoryData(unsigned id) { return core_.functions().retro_get_memory_data(id); }
+    size_t rawMemorySize(unsigned id) { return core_.functions().retro_get_memory_size(id); }
+
+    // Versioned state as one block in memory, see checkpointState().
+    bool captureState(std::vector<uint8_t>& encoded);
+    bool applyState(const std::vector<uint8_t>& encoded);
 
     // Supplies a frontend-specific core option before start(). Platform
     // hosts use this for choices that must not alter another host's defaults.
@@ -198,6 +229,8 @@ private:
     struct CoreInitParams {
         std::string contentPath;
         std::vector<uint8_t> contentBuffer;
+        std::string secondContentPath;
+        std::vector<uint8_t> secondContentBuffer;
         struct retro_system_info systemInfo {};
         bool isPcsxRearmed = false;
         bool isDolphin = false;
@@ -206,6 +239,8 @@ private:
     void emulationThreadMain(CoreInitParams params);
     void runLoop(bool& contextCreatedOut, bool& contextReleasedForPauseOut);
     void checkpointAutosaveIfChanged();
+    void reportNetplayHash();
+    unsigned saveMemoryId() const;
     void* memoryDataUnlocked(unsigned id);
     size_t memorySizeUnlocked(unsigned id);
 
@@ -233,6 +268,12 @@ private:
     bool isMgba_ = false;
 
     InputState inputState_;
+    NetplaySync netplay_;
+    bool netplayFrame_ = false;  // emulation thread only
+    std::vector<uint8_t> netplayState_;  // emulation thread only
+    std::function<void()> frameHook_;
+    std::string linkedContentPath_;
+    int linkPlayer_ = -1;
     double avFps_ = 60.0;
     double avSampleRate_ = 44100.0;
     bool adaptiveFrameSkipEnabled_ = false;

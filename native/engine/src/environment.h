@@ -106,6 +106,12 @@ public:
         return inputDescriptors_;
     }
 
+    // Deep copy of RETRO_ENVIRONMENT_SET_MEMORY_MAPS, read by the
+    // achievements runtime. Set on the emulation thread during load.
+    const std::vector<struct retro_memory_descriptor>& memoryDescriptors() const {
+        return memoryDescriptors_;
+    }
+
     // Replaces any retained descriptors with fresh deep copies. Called by the
     // SET_INPUT_DESCRIPTORS handler.
     void retainInputDescriptors(const struct retro_input_descriptor* descriptors);
@@ -142,6 +148,7 @@ private:
     std::unordered_set<unsigned> loggedUnsupported_;
 
     std::vector<RetainedInputDescriptor> inputDescriptors_;
+    std::vector<struct retro_memory_descriptor> memoryDescriptors_;
 };
 
 }  // namespace romm

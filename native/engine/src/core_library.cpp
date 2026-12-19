@@ -103,6 +103,7 @@ bool CoreLibrary::load(const std::string& path) {
     ok &= resolve(*lib, "retro_get_region", fns.retro_get_region, lastError_);
     ok &= resolve(*lib, "retro_get_memory_data", fns.retro_get_memory_data, lastError_);
     ok &= resolve(*lib, "retro_get_memory_size", fns.retro_get_memory_size, lastError_);
+    resolveOptional(*lib, "retro_load_game_special", fns.retro_load_game_special);
     resolveOptional(*lib, "romm_get_save_memory_data", fns.romm_get_save_memory_data);
     resolveOptional(*lib, "romm_get_save_memory_size", fns.romm_get_save_memory_size);
     resolveOptional(*lib, "romm_apply_save_memory", fns.romm_apply_save_memory);

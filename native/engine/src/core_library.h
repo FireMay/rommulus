@@ -40,6 +40,8 @@ struct CoreFunctions {
     bool (*retro_unserialize)(const void*, size_t) = nullptr;
 
     bool (*retro_load_game)(const struct retro_game_info*) = nullptr;
+    // Optional: only needed for two linked Game Boys.
+    bool (*retro_load_game_special)(unsigned, const struct retro_game_info*, size_t) = nullptr;
     void (*retro_unload_game)() = nullptr;
     unsigned (*retro_get_region)() = nullptr;
 

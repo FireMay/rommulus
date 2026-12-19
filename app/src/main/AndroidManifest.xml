@@ -92,6 +92,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Invitations to play together, opened from a messenger link or a QR code. -->
+        <activity
+            android:name=".together.JoinActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rommulus" android:host="join" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".streaming.StreamingActivity"
             android:exported="false"

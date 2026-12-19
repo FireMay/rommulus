@@ -57,6 +57,11 @@ android {
         val rommOrigin = localProp("romm.origin", "")
         buildConfigField("String", "ROMM_ORIGIN", "\"$rommOrigin\"")
 
+        // Address of tools/together-relay for playing together over the internet. Empty: only
+        // within one home network or Tailscale.
+        val togetherRelay = (project.findProperty("togetherRelay") as String?) ?: localProp("together.relay", "")
+        buildConfigField("String", "TOGETHER_RELAY", "\"$togetherRelay\"")
+
         // Controller-config artwork highlighting: opt-in via env var, defaulted off.
         // Checks the real environment first, then local.properties, so CI/dev shells
         // can toggle it without editing tracked files.

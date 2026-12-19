@@ -432,6 +432,9 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        // ---- RetroAchievements ----
+        com.romm.androidtv.achievements.AchievementsSettings()
+
         // ---- Library section ----
         Text(
             text = stringResource(R.string.ui_library),

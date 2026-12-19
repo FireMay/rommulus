@@ -351,8 +351,14 @@ bool EnvironmentHandler::handle(unsigned cmd, void* data) {
         }
 
         case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
-            // No RetroAchievements-style raw memory map consumer exists.
-            return false;
+            const auto* map = static_cast<const struct retro_memory_map*>(data);
+            memoryDescriptors_.clear();
+            if (map != nullptr && map->descriptors != nullptr) {
+                memoryDescriptors_.assign(map->descriptors, map->descriptors + map->num_descriptors);
+                // Address-space names belong to the core and are not needed.
+                for (auto& descriptor : memoryDescriptors_) descriptor.addrspace = nullptr;
+            }
+            return true;
         }
 
         case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO: {
@@ -362,8 +368,7 @@ bool EnvironmentHandler::handle(unsigned cmd, void* data) {
         }
 
         case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS: {
-            // No achievements feature exists in this product.
-            return false;
+            return true;
         }
 
         case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: {

@@ -14,6 +14,7 @@
 #include <memory>
 #include <chrono>
 
+#include "achievements.h"
 #include "emulation_session.h"
 
 #define LOG_TAG "romm_libretro_host"
@@ -27,6 +28,7 @@ JavaVM* g_javaVm = nullptr;
 // one core session is active in the emulation process"). Created lazily so
 // JNI_OnLoad itself stays trivial.
 std::unique_ptr<romm::EmulationSession> g_session;
+std::unique_ptr<romm::Achievements> g_achievements;
 
 std::string jstringToStd(JNIEnv* env, jstring value) {
     if (value == nullptr) return {};
@@ -34,6 +36,28 @@ std::string jstringToStd(JNIEnv* env, jstring value) {
     std::string result(chars ? chars : "");
     if (chars) env->ReleaseStringUTFChars(value, chars);
     return result;
+}
+
+std::vector<uint8_t> bytesFrom(JNIEnv* env, jbyteArray array) {
+    if (array == nullptr) return {};
+    std::vector<uint8_t> bytes(static_cast<size_t>(env->GetArrayLength(array)));
+    env->GetByteArrayRegion(array, 0, static_cast<jsize>(bytes.size()),
+                            reinterpret_cast<jbyte*>(bytes.data()));
+    return bytes;
+}
+
+jbyteArray bytesTo(JNIEnv* env, const uint8_t* data, size_t size) {
+    jbyteArray array = env->NewByteArray(static_cast<jsize>(size));
+    if (array != nullptr) {
+        env->SetByteArrayRegion(array, 0, static_cast<jsize>(size),
+                                reinterpret_cast<const jbyte*>(data));
+    }
+    return array;
+}
+
+// Titles contain arbitrary UTF-8, which NewStringUTF() does not accept.
+jbyteArray textTo(JNIEnv* env, const std::string& text) {
+    return bytesTo(env, reinterpret_cast<const uint8_t*>(text.data()), text.size());
 }
 }  // namespace
 
@@ -130,6 +154,8 @@ Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeStopSessio
         JNIEnv* /*env*/, jobject /*thiz*/) {
     if (g_session == nullptr) return;
     g_session->stop();
+    // Destroyed after the emulation thread, which calls it every frame.
+    g_achievements.reset();
     g_session.reset();
 }
 
@@ -255,7 +281,9 @@ JNIEXPORT jboolean JNICALL
 Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeRestoreState(
         JNIEnv* env, jobject /*thiz*/, jstring statePath) {
     if (g_session == nullptr) return JNI_FALSE;
-    return g_session->restoreState(jstringToStd(env, statePath)) ? JNI_TRUE : JNI_FALSE;
+    if (!g_session->restoreState(jstringToStd(env, statePath))) return JNI_FALSE;
+    if (g_achievements != nullptr) g_achievements->stateLoaded();
+    return JNI_TRUE;
 }
 
 extern "C"
@@ -355,4 +383,177 @@ Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeUpdateInpu
                                      static_cast<int16_t>(a[0]), static_cast<int16_t>(a[1]),
                                      static_cast<int16_t>(a[2]), static_cast<int16_t>(a[3]));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Playing together. The app carries the packets; see netplay.h.
+// ---------------------------------------------------------------------------
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeLoadLinkedCore(
+        JNIEnv* env, jobject /*thiz*/, jstring corePath, jstring systemDir, jstring saveDir,
+        jstring firstContent, jstring secondContent, jint player) {
+    if (g_session != nullptr) return JNI_FALSE;
+    auto session = std::make_unique<romm::EmulationSession>();
+    if (!session->acquireProcessSlot()) return JNI_FALSE;
+    if (!session->startLinked(jstringToStd(env, corePath), jstringToStd(env, systemDir),
+                              jstringToStd(env, saveDir), jstringToStd(env, firstContent),
+                              jstringToStd(env, secondContent), player)) {
+        LOGE("nativeLoadLinkedCore failed: %s", session->lastError().c_str());
+        session->releaseProcessSlot();
+        return JNI_FALSE;
+    }
+    g_session = std::move(session);
+    return JNI_TRUE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeRestoreLinkedSaveRam(
+        JNIEnv* env, jobject /*thiz*/, jint player, jstring path) {
+    if (g_session == nullptr) return JNI_FALSE;
+    return g_session->restoreLinkedSaveRam(player, jstringToStd(env, path)) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jbyteArray JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeCaptureState(
+        JNIEnv* env, jobject /*thiz*/) {
+    std::vector<uint8_t> state;
+    if (g_session == nullptr || !g_session->captureState(state)) return nullptr;
+    return bytesTo(env, state.data(), state.size());
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeApplyState(
+        JNIEnv* env, jobject /*thiz*/, jbyteArray state) {
+    if (g_session == nullptr || !g_session->applyState(bytesFrom(env, state))) return JNI_FALSE;
+    if (g_achievements != nullptr) g_achievements->stateLoaded();
+    return JNI_TRUE;
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeNetplayHold(
+        JNIEnv* env, jobject /*thiz*/) {
+    (void)env;
+    if (g_session != nullptr) g_session->netplay().hold();
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeNetplayStart(
+        JNIEnv* env, jobject /*thiz*/, jint player, jint delay, jint generation) {
+    (void)env;
+    if (g_session != nullptr) {
+        g_session->netplay().start(player, delay, static_cast<uint8_t>(generation));
+    }
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeNetplayStop(
+        JNIEnv* env, jobject /*thiz*/) {
+    (void)env;
+    if (g_session != nullptr) g_session->netplay().stop();
+}
+
+extern "C"
+JNIEXPORT jbyteArray JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeNetplayTake(
+        JNIEnv* env, jobject /*thiz*/, jint timeoutMs) {
+    if (g_session == nullptr) return nullptr;
+    const auto packets = g_session->netplay().take(std::chrono::milliseconds(timeoutMs));
+    return packets.empty() ? nullptr : bytesTo(env, packets.data(), packets.size());
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeNetplayReceive(
+        JNIEnv* env, jobject /*thiz*/, jbyteArray packets) {
+    if (g_session == nullptr) return JNI_FALSE;
+    const auto bytes = bytesFrom(env, packets);
+    return g_session->netplay().receive(bytes.data(), bytes.size()) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeNetplayDesynced(
+        JNIEnv* env, jobject /*thiz*/) {
+    (void)env;
+    return g_session != nullptr && g_session->netplay().desynced() ? JNI_TRUE : JNI_FALSE;
+}
+
+// ---------------------------------------------------------------------------
+// RetroAchievements; see achievements.h.
+// ---------------------------------------------------------------------------
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeAchievementsStart(
+        JNIEnv* env, jobject /*thiz*/, jstring user, jstring token, jstring gamePath) {
+    if (g_session == nullptr || g_achievements != nullptr) return;
+    g_achievements = std::make_unique<romm::Achievements>(*g_session);
+    g_session->setFrameHook([] { g_achievements->frame(); });
+    g_achievements->start(jstringToStd(env, user), jstringToStd(env, token),
+                          jstringToStd(env, gamePath));
+}
+
+extern "C"
+JNIEXPORT jobjectArray JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeAchievementsTakeRequest(
+        JNIEnv* env, jobject /*thiz*/, jint timeoutMs) {
+    romm::Achievements::Request request;
+    if (g_achievements == nullptr ||
+        !g_achievements->takeRequest(std::chrono::milliseconds(timeoutMs), request)) {
+        return nullptr;
+    }
+    jobjectArray result =
+        env->NewObjectArray(4, env->FindClass("java/lang/String"), env->NewStringUTF(""));
+    env->SetObjectArrayElement(result, 0, env->NewStringUTF(std::to_string(request.id).c_str()));
+    env->SetObjectArrayElement(result, 1, env->NewStringUTF(request.url.c_str()));
+    env->SetObjectArrayElement(result, 2, env->NewStringUTF(request.post.c_str()));
+    env->SetObjectArrayElement(result, 3, env->NewStringUTF(request.contentType.c_str()));
+    return result;
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeAchievementsRespond(
+        JNIEnv* env, jobject /*thiz*/, jint id, jint status, jbyteArray body) {
+    if (g_achievements == nullptr) return;
+    const auto bytes = bytesFrom(env, body);
+    g_achievements->respond(static_cast<uint32_t>(id), status,
+                            std::string(bytes.begin(), bytes.end()));
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeAchievementsIdle(
+        JNIEnv* env, jobject /*thiz*/) {
+    (void)env;
+    if (g_achievements != nullptr) g_achievements->idle();
+}
+
+extern "C"
+JNIEXPORT jbyteArray JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeAchievementsTakeEvent(
+        JNIEnv* env, jobject /*thiz*/) {
+    return textTo(env, g_achievements == nullptr ? "" : g_achievements->takeEvent());
+}
+
+extern "C"
+JNIEXPORT jbyteArray JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeAchievementsList(
+        JNIEnv* env, jobject /*thiz*/) {
+    return textTo(env, g_achievements == nullptr ? "" : g_achievements->list());
+}
+
+extern "C"
+JNIEXPORT jbyteArray JNICALL
+Java_com_romm_androidtv_emulation_nativehost_NativeLibretroHost_nativeAchievementsUserAgent(
+        JNIEnv* env, jobject /*thiz*/) {
+    return textTo(env, g_achievements == nullptr ? "" : g_achievements->userAgentClause());
 }

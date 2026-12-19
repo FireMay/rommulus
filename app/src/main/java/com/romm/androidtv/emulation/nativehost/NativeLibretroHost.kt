@@ -158,6 +158,42 @@ class NativeLibretroHost {
      */
     external fun nativeGetInputDescriptorsSnapshot(): String
 
+    /** Loads two Game Boys joined by a link cable; [player] (0 or 1) is the one shown and saved here. */
+    external fun nativeLoadLinkedCore(
+        corePath: String,
+        systemDir: String,
+        saveDir: String,
+        firstContent: String,
+        secondContent: String,
+        player: Int,
+    ): Boolean
+
+    /** Puts a battery save into console [player] of a linked pair. Requires the exact size. */
+    external fun nativeRestoreLinkedSaveRam(player: Int, path: String): Boolean
+
+    /** The same versioned state as [nativeCheckpointState], in memory. Null if the core cannot. */
+    external fun nativeCaptureState(): ByteArray?
+    external fun nativeApplyState(state: ByteArray): Boolean
+
+    /** Playing together; see `netplay.h`. The packets are opaque and carried by the app. */
+    external fun nativeNetplayHold()
+    external fun nativeNetplayStart(player: Int, delay: Int, generation: Int)
+    external fun nativeNetplayStop()
+    external fun nativeNetplayTake(timeoutMs: Int): ByteArray?
+    external fun nativeNetplayReceive(packets: ByteArray): Boolean
+    external fun nativeNetplayDesynced(): Boolean
+
+    /** RetroAchievements; see `achievements.h`. Texts are UTF-8 with 0x1F between fields. */
+    external fun nativeAchievementsStart(user: String, token: String, gamePath: String)
+
+    /** id, URL, form body, content type; null when nothing is to be sent. */
+    external fun nativeAchievementsTakeRequest(timeoutMs: Int): Array<String>?
+    external fun nativeAchievementsRespond(id: Int, status: Int, body: ByteArray)
+    external fun nativeAchievementsIdle()
+    external fun nativeAchievementsTakeEvent(): ByteArray
+    external fun nativeAchievementsList(): ByteArray
+    external fun nativeAchievementsUserAgent(): ByteArray
+
     companion object {
         @Volatile
         private var loaded = false

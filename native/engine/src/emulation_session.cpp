@@ -44,6 +44,10 @@ constexpr unsigned kPcsxRearmedDualShockDevice =
     RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1);
 constexpr unsigned kPlayStationControllerPorts = 2;
 constexpr unsigned kGameCubeControllerPorts = 4;
+// SameBoy's subsystem for two consoles joined by a link cable.
+constexpr unsigned kGameBoyLinkType = 0x101;
+constexpr unsigned kGameBoy1SaveRam = (1u << 8) | RETRO_MEMORY_SAVE_RAM;
+constexpr unsigned kGameBoy2SaveRam = (3u << 8) | RETRO_MEMORY_SAVE_RAM;
 }  // namespace
 
 #define LOG_TAG "romm_emulation_session"
@@ -52,11 +56,13 @@ constexpr unsigned kGameCubeControllerPorts = 4;
 
 EmulationSession::EmulationSession() {
     environment_.setGeometryCallback([this](const struct retro_game_geometry& geometry) {
-        const double aspect = geometry.aspect_ratio > 0.0f
+        double aspect = geometry.aspect_ratio > 0.0f
                 ? geometry.aspect_ratio
                 : (geometry.base_height > 0
                         ? static_cast<double>(geometry.base_width) / geometry.base_height
                         : 0.0);
+        // Two stacked screens are reported; only one of them is shown.
+        if (linkPlayer_ >= 0) aspect *= 2.0;
         diagnostics_.displayAspectRatioMicros.store(
                 aspect > 0.0 ? static_cast<uint32_t>(aspect * 1000000.0 + 0.5) : 0,
                 std::memory_order_relaxed);
@@ -106,6 +112,21 @@ bool EmulationSession::start(const std::string& corePath, const std::string& sys
         LOGE("%s", lastError_.c_str());
         core_.unload();
         return false;
+    }
+
+    std::vector<uint8_t> secondContentBuffer;
+    if (linkPlayer_ >= 0) {
+        if (fns.retro_load_game_special == nullptr ||
+            !readWholeFile(linkedContentPath_, secondContentBuffer)) {
+            lastError_ = "failed to prepare the linked console";
+            LOGE("%s", lastError_.c_str());
+            core_.unload();
+            return false;
+        }
+        environment_.setCoreOptionOverride("sameboy_link", "enabled");
+        environment_.setCoreOptionOverride("sameboy_screen_layout", "top-down");
+        environment_.setCoreOptionOverride("sameboy_audio_output",
+                                           linkPlayer_ == 0 ? "Game Boy #1" : "Game Boy #2");
     }
 
     environment_.setSystemDirectory(systemDir);
@@ -253,6 +274,8 @@ bool EmulationSession::start(const std::string& corePath, const std::string& sys
     CoreInitParams initParams;
     initParams.contentPath = contentPath;
     initParams.contentBuffer = std::move(contentBuffer);
+    initParams.secondContentPath = linkedContentPath_;
+    initParams.secondContentBuffer = std::move(secondContentBuffer);
     initParams.systemInfo = systemInfo;
     initParams.isPcsxRearmed = isPcsxRearmed;
     initParams.isDolphin = isDolphin;
@@ -303,6 +326,14 @@ bool EmulationSession::start(const std::string& corePath, const std::string& sys
     return true;
 }
 
+bool EmulationSession::startLinked(const std::string& corePath, const std::string& systemDir,
+                                   const std::string& saveDir, const std::string& firstContent,
+                                   const std::string& secondContent, int linkPlayer) {
+    linkedContentPath_ = secondContent;
+    linkPlayer_ = linkPlayer == 1 ? 1 : 0;
+    return start(corePath, systemDir, saveDir, firstContent);
+}
+
 void EmulationSession::emulationThreadMain(CoreInitParams params) {
 #ifndef _WIN32
     // Keep termination signals off the emulation thread and any worker threads
@@ -327,6 +358,15 @@ void EmulationSession::emulationThreadMain(CoreInitParams params) {
     if (params.contentPath.empty()) {
         // No-content core (the Phase 2/3 synthetic test_core).
         loadedOk = fns.retro_load_game(nullptr);
+    } else if (linkPlayer_ >= 0) {
+        struct retro_game_info games[2] {};
+        games[0].path = params.contentPath.c_str();
+        games[0].data = params.contentBuffer.data();
+        games[0].size = params.contentBuffer.size();
+        games[1].path = params.secondContentPath.c_str();
+        games[1].data = params.secondContentBuffer.data();
+        games[1].size = params.secondContentBuffer.size();
+        loadedOk = fns.retro_load_game_special(kGameBoyLinkType, games, 2);
     } else {
         struct retro_game_info info {};
         info.path = params.contentPath.c_str();
@@ -338,6 +378,8 @@ void EmulationSession::emulationThreadMain(CoreInitParams params) {
     // Release the ROM buffer once retro_load_game() has copied what it needs.
     params.contentBuffer.clear();
     params.contentBuffer.shrink_to_fit();
+    params.secondContentBuffer.clear();
+    params.secondContentBuffer.shrink_to_fit();
 
     if (!loadedOk) {
         lastError_ = "retro_load_game failed";
@@ -374,6 +416,11 @@ void EmulationSession::emulationThreadMain(CoreInitParams params) {
     fns.retro_get_system_av_info(&av);
     avFps_ = av.timing.fps > 0.0 ? av.timing.fps : 60.0;
     avSampleRate_ = av.timing.sample_rate > 0.0 ? av.timing.sample_rate : 44100.0;
+    if (linkPlayer_ >= 0) {
+        // The core stacks both screens; only this device's own one is shown.
+        av.geometry.base_height /= 2;
+        av.geometry.aspect_ratio = 0.0f;
+    }
     const double displayAspect = av.geometry.aspect_ratio > 0.0f
             ? av.geometry.aspect_ratio
             : (av.geometry.base_height > 0
@@ -581,6 +628,15 @@ void EmulationSession::runLoop(bool& contextCreatedOut, bool& contextReleasedFor
                                : std::chrono::steady_clock::duration::zero());
         presentVideoFrame_.store(videoEnabled, std::memory_order_relaxed);
         environment_.setVideoEnabled(videoEnabled);
+        bool netplayReady = false;
+        const uint16_t localButtons = static_cast<uint16_t>(inputState_.query(
+            0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK));
+        while (threadShouldRun_.load() && !paused_.load()) {
+            netplayReady = netplay_.waitForFrame(localButtons, std::chrono::milliseconds(20));
+            if (netplayReady) break;
+        }
+        if (!netplayReady) continue;
+        netplayFrame_ = netplay_.mode() == NetplaySync::Mode::kRunning;
         const auto frameWorkStarted = std::chrono::steady_clock::now();
         hardwareCallbackSeenThisRun_ = false;
         validHardwareFrameThisRun_ = false;
@@ -588,7 +644,10 @@ void EmulationSession::runLoop(bool& contextCreatedOut, bool& contextReleasedFor
         hardwareFrameHeightThisRun_ = 0;
         {
             std::lock_guard<std::mutex> lock(coreExecutionMutex_);
+            if (!netplay_.stillValid()) continue;
             core_.functions().retro_run();
+            if (netplayFrame_ && netplay_.frameDone()) reportNetplayHash();
+            if (frameHook_) frameHook_();
         }
         if (coalesceHardwarePresentation_ &&
             presentVideoFrame_.load(std::memory_order_relaxed) &&
@@ -682,9 +741,39 @@ void EmulationSession::stop() {
     LOGI("session stopped");
 }
 
+unsigned EmulationSession::saveMemoryId() const {
+    return linkPlayer_ == 1 ? kGameBoy2SaveRam : kGameBoy1SaveRam;
+}
+
+// Runs with the core locked. Work RAM alone would miss a diverging cartridge
+// or sound chip, so the whole serialized state is compared.
+void EmulationSession::reportNetplayHash() {
+    const CoreFunctions& fns = core_.functions();
+    netplayState_.assign(fns.retro_serialize_size(), 0);
+    if (netplayState_.empty() ||
+        !fns.retro_serialize(netplayState_.data(), netplayState_.size())) {
+        return;
+    }
+    netplay_.reportHash(netplayHash(netplayState_.data(), netplayState_.size()));
+}
+
+bool EmulationSession::restoreLinkedSaveRam(int player, const std::string& savePath) {
+    if (linkPlayer_ < 0) return false;
+    std::vector<uint8_t> image;
+    if (!readWholeFile(savePath, image) || image.empty()) return false;
+    std::lock_guard<std::mutex> lock(coreExecutionMutex_);
+    const unsigned id = player == 1 ? kGameBoy2SaveRam : kGameBoy1SaveRam;
+    void* data = core_.functions().retro_get_memory_data(id);
+    const size_t size = core_.functions().retro_get_memory_size(id);
+    if (data == nullptr || size == 0 || size != image.size()) return false;
+    std::memcpy(data, image.data(), size);
+    return true;
+}
+
 void* EmulationSession::memoryDataUnlocked(unsigned id) {
     if (!core_.isLoaded()) return nullptr;
     const CoreFunctions& fns = core_.functions();
+    if (id == RETRO_MEMORY_SAVE_RAM && linkPlayer_ >= 0) return fns.retro_get_memory_data(saveMemoryId());
     if (id == RETRO_MEMORY_SAVE_RAM && fns.romm_get_save_memory_data != nullptr &&
         fns.romm_get_save_memory_size != nullptr && fns.romm_get_save_memory_size() > 0) {
         return fns.romm_get_save_memory_data();
@@ -695,6 +784,7 @@ void* EmulationSession::memoryDataUnlocked(unsigned id) {
 size_t EmulationSession::memorySizeUnlocked(unsigned id) {
     if (!core_.isLoaded()) return 0;
     const CoreFunctions& fns = core_.functions();
+    if (id == RETRO_MEMORY_SAVE_RAM && linkPlayer_ >= 0) return fns.retro_get_memory_size(saveMemoryId());
     if (id == RETRO_MEMORY_SAVE_RAM && fns.romm_get_save_memory_size != nullptr) {
         const size_t extendedSize = fns.romm_get_save_memory_size();
         if (extendedSize > 0) return extendedSize;
@@ -775,7 +865,7 @@ bool EmulationSession::restoreSaveRam(const std::string& savePath) {
     return true;
 }
 
-bool EmulationSession::checkpointState(const std::string& statePath) {
+bool EmulationSession::captureState(std::vector<uint8_t>& encoded) {
     std::vector<uint8_t> payload;
     {
         std::lock_guard<std::mutex> lock(coreExecutionMutex_);
@@ -785,20 +875,26 @@ bool EmulationSession::checkpointState(const std::string& statePath) {
         if (size == 0) return false;
         payload.resize(size);
         if (!fns.retro_serialize(payload.data(), payload.size())) {
-            LOGE("checkpointState: core serialization failed");
+            LOGE("captureState: core serialization failed");
             return false;
         }
     }
+    return encodeSerializedState(coreIdentity_, payload, encoded);
+}
 
+bool EmulationSession::checkpointState(const std::string& statePath) {
     std::vector<uint8_t> encoded;
-    if (!encodeSerializedState(coreIdentity_, payload, encoded)) return false;
+    if (!captureState(encoded)) return false;
     return atomicWriteFile(statePath, encoded.data(), encoded.size());
 }
 
 bool EmulationSession::restoreState(const std::string& statePath) {
     std::vector<uint8_t> encoded;
     if (!readWholeFile(statePath, encoded)) return false;
+    return applyState(encoded);
+}
 
+bool EmulationSession::applyState(const std::vector<uint8_t>& encoded) {
     std::lock_guard<std::mutex> lock(coreExecutionMutex_);
     if (!core_.isLoaded()) return false;
     const CoreFunctions& fns = core_.functions();
@@ -807,11 +903,11 @@ bool EmulationSession::restoreState(const std::string& statePath) {
 
     std::vector<uint8_t> payload;
     if (!decodeSerializedState(encoded, coreIdentity_, expectedSize, payload)) {
-        LOGE("restoreState: incompatible or corrupt serialized state");
+        LOGE("applyState: incompatible or corrupt serialized state");
         return false;
     }
     if (!fns.retro_unserialize(payload.data(), payload.size())) {
-        LOGE("restoreState: core unserialize failed");
+        LOGE("applyState: core unserialize failed");
         return false;
     }
     return true;
@@ -951,6 +1047,13 @@ void EmulationSession::videoRefreshTrampoline(const void* data, unsigned width, 
     SessionState s = self->state_.load();
     if (s == SessionState::kStopping || s == SessionState::kStopped) return;
 
+    if (self->linkPlayer_ >= 0) {
+        height /= 2;
+        if (data != nullptr && self->linkPlayer_ == 1) {
+            data = static_cast<const uint8_t*>(data) + pitch * height;
+        }
+    }
+
     self->inFlightCallbacks_.fetch_add(1, std::memory_order_relaxed);
     self->diagnostics_.frameCount.fetch_add(1, std::memory_order_relaxed);
     self->diagnostics_.lastWidth.store(width, std::memory_order_relaxed);
@@ -1048,6 +1151,14 @@ int16_t EmulationSession::inputStateTrampoline(unsigned port, unsigned device, u
     if (self == nullptr) return 0;
     SessionState s = self->state_.load();
     if (s == SessionState::kStopping || s == SessionState::kStopped) return 0;
+    if (self->netplayFrame_) {
+        // Both devices must see identical input, so only exchanged digital
+        // buttons count while playing together.
+        if (device != RETRO_DEVICE_JOYPAD) return 0;
+        const uint16_t mask = self->netplay_.buttons(port);
+        if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return static_cast<int16_t>(mask);
+        return id < 16 ? static_cast<int16_t>((mask >> id) & 1) : 0;
+    }
     return self->inputState_.query(port, device, index, id);
 }
 

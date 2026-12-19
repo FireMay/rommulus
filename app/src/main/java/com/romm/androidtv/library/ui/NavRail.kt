@@ -64,6 +64,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -77,6 +78,8 @@ enum class NavDestination(@StringRes val labelRes: Int) {
     DOWNLOADED(R.string.ui_downloaded_games),
     SEARCH(R.string.nav_search),
     SETTINGS(R.string.ui_settings),
+    /** Not a page: opens the code entry for playing together. */
+    JOIN(R.string.join_home_button),
 }
 
 private val navIcons: Map<NavDestination, ImageVector> = mapOf(
@@ -86,6 +89,7 @@ private val navIcons: Map<NavDestination, ImageVector> = mapOf(
     NavDestination.DOWNLOADED to Icons.Filled.Download,
     NavDestination.SEARCH to Icons.Filled.Search,
     NavDestination.SETTINGS to Icons.Filled.Settings,
+    NavDestination.JOIN to Icons.Filled.Groups,
 )
 
 private val CollapsedRailWidth = 72.dp
@@ -125,7 +129,7 @@ fun LibraryScaffold(
                     .padding(bottom = BottomBarHeight),
             ) {
                 content()
-                PhoneControllerButton(current, Modifier.align(Alignment.BottomEnd))
+                PhoneControllerButton(current, Modifier.align(Alignment.BottomEnd)) { onNavigate(NavDestination.JOIN) }
             }
             BottomNavBar(
                 selected = current,
@@ -158,7 +162,7 @@ fun LibraryScaffold(
                 .offset(x = contentOffset),
         ) {
             content()
-            PhoneControllerButton(current, Modifier.align(Alignment.BottomEnd))
+            PhoneControllerButton(current, Modifier.align(Alignment.BottomEnd), onJoin = null)
         }
         NavRail(
             selected = current,
@@ -173,18 +177,29 @@ fun LibraryScaffold(
 
 /** Home-screen shortcut that turns a phone or tablet into a controller for the TV. */
 @Composable
-private fun PhoneControllerButton(current: NavDestination, modifier: Modifier) {
+private fun PhoneControllerButton(current: NavDestination, modifier: Modifier, onJoin: (() -> Unit)?) {
     val device = currentDeviceProfile()
     if (current != NavDestination.HOME || device.isTv || !device.hasTouchscreen) return
     val context = LocalContext.current
+    Column(modifier.padding(16.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (onJoin != null) {
+        // The bottom bar has no room for it; the side rail lists it instead.
+        ExtendedFloatingActionButton(
+            onClick = onJoin,
+            containerColor = RommTvColors.NightLo,
+            contentColor = RommTvColors.TextPrimary,
+            icon = { Icon(Icons.Filled.Groups, contentDescription = null) },
+            text = { Text(stringResource(R.string.join_home_button)) },
+        )
+    }
     ExtendedFloatingActionButton(
         onClick = { context.startActivity(Intent(context, RemotePadActivity::class.java)) },
         containerColor = RommTvColors.Romm600,
         contentColor = Color.White,
         icon = { Icon(Icons.Filled.SportsEsports, contentDescription = null) },
         text = { Text(stringResource(R.string.pad_home_button)) },
-        modifier = modifier.padding(16.dp),
     )
+    }
 }
 
 @Composable
@@ -205,7 +220,7 @@ private fun BottomNavBar(
             .focusGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NavDestination.entries.forEach { destination ->
+        NavDestination.entries.filter { it != NavDestination.JOIN }.forEach { destination ->
             val isSelected = destination == selected
             val interactionSource = remember { MutableInteractionSource() }
             val isFocused by interactionSource.collectIsFocusedAsState()

@@ -16,6 +16,7 @@ add_library(romm_libretro_host SHARED
     ${ROMM_NATIVE_ROOT}/engine/src/video_sink.cpp
     ${ROMM_NATIVE_ROOT}/engine/src/hardware_context.cpp
     ${ROMM_NATIVE_ROOT}/engine/src/pixel_format.cpp
+    ${ROMM_NATIVE_ROOT}/engine/src/achievements.cpp
     ${ROMM_NATIVE_ROOT}/platform/android/src/AndroidLogSink.cpp
     ${ROMM_NATIVE_ROOT}/platform/android/src/AndroidDynamicLibrary.cpp
     ${ROMM_NATIVE_ROOT}/platform/android/src/OboeAudioSink.cpp
@@ -44,6 +45,7 @@ target_include_directories(romm_libretro_host SYSTEM PRIVATE
 )
 
 target_link_libraries(romm_libretro_host
+    rcheevos
     log
     android
     oboe
@@ -52,3 +54,22 @@ target_link_libraries(romm_libretro_host
 )
 
 target_compile_options(romm_libretro_host PRIVATE ${ROMM_WARNING_FLAGS})
+
+# ---------------------------------------------------------------------------
+# rcheevos (MIT), vendored from v12.5.0: the official RetroAchievements
+# runtime. Only src/ and include/ are kept; desktop-only RAIntegration is not.
+# ---------------------------------------------------------------------------
+file(GLOB ROMM_RCHEEVOS_SOURCES
+    ${ROMM_REPO_ROOT}/third_party/rcheevos/src/*.c
+    ${ROMM_REPO_ROOT}/third_party/rcheevos/src/rapi/*.c
+    ${ROMM_REPO_ROOT}/third_party/rcheevos/src/rhash/*.c
+    ${ROMM_REPO_ROOT}/third_party/rcheevos/src/rcheevos/*.c
+)
+add_library(rcheevos STATIC ${ROMM_RCHEEVOS_SOURCES})
+set_target_properties(rcheevos PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(rcheevos SYSTEM PUBLIC
+    ${ROMM_REPO_ROOT}/third_party/rcheevos/include
+    ${ROMM_REPO_ROOT}/third_party/rcheevos/src
+    ${ROMM_REPO_ROOT}/third_party/libretro
+)
+target_compile_definitions(rcheevos PUBLIC RC_DISABLE_LUA RC_CLIENT_SUPPORTS_HASH)

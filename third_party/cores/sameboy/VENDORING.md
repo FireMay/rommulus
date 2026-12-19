@@ -93,3 +93,10 @@ Streamer this held SameBoy to roughly 20 fps and caused continuous audio
 underruns. Asking SameBoy's own APU resampler for 48 kHz output avoids that
 pathological intermediate rate without changing emulation timing or audio
 hardware configuration.
+
+## Local change: reproducible state loads
+
+`libretro/libretro.c`'s `retro_unserialize()` also resets `pending_cycles`,
+`cycles_since_run`, the audio sample counters and the link-cable bit latches, which upstream does not save.
+Two devices that load the same state otherwise run a few cycles apart, which
+breaks playing over the network.

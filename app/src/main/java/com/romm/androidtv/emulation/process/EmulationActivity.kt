@@ -76,6 +76,19 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.romm.androidtv.BuildConfig
 import com.romm.androidtv.R
+import com.romm.androidtv.achievements.AchievementToast
+import com.romm.androidtv.achievements.AchievementsRunner
+import com.romm.androidtv.achievements.AchievementsScreen
+import com.romm.androidtv.together.Invite
+import com.romm.androidtv.together.TogetherBanner
+import com.romm.androidtv.together.TogetherController
+import com.romm.androidtv.together.TogetherEnd
+import com.romm.androidtv.together.TogetherEndScreen
+import com.romm.androidtv.together.TogetherExtras
+import com.romm.androidtv.together.TogetherHostScreen
+import com.romm.androidtv.together.TogetherMode
+import com.romm.androidtv.together.TogetherPhase
+import com.romm.androidtv.together.TogetherUi
 import com.romm.androidtv.config.SettingsRepository
 import com.romm.androidtv.controller.LibretroInputAdapter
 import com.romm.androidtv.controller.capture.ControllerBindingCaptureCoordinator
@@ -352,6 +365,93 @@ class EmulationActivity : ComponentActivity() {
      */
     private val saveFailureVisible = MutableStateFlow(false)
 
+    private var together: TogetherController? = null
+    private var achievements: AchievementsRunner? = null
+    private val togetherRole: String? by lazy { intent.getStringExtra(TogetherExtras.ROLE) }
+    private val gameName: String by lazy { intent.getStringExtra(TogetherExtras.GAME).orEmpty() }
+    private val isCoopGuest: Boolean get() = togetherRole == TogetherExtras.COOP_GUEST
+    private val isLinked: Boolean get() = togetherRole == TogetherExtras.LINK_HOST || togetherRole == TogetherExtras.LINK_GUEST
+    private var resultDelivered = false
+
+    /**
+     * True when nothing may be written as this player's save: a guest plays the
+     * host's progress, and a link session whose own save could not be loaded
+     * would otherwise replace it with an empty one.
+     */
+    private var savesBlocked = false
+
+    /** Set when the player leaves in order to go on elsewhere; travels with the result. */
+    private var handoverState: File? = null
+    private var openLinkLobby = false
+
+    private fun setUpTogether(coreId: String?, contentPath: String, savePath: String) {
+        if (!isLinked && !TogetherController.supportsCoop(coreId)) return
+        val contents = if (isLinked) {
+            listOf(TogetherExtras.FIRST, TogetherExtras.SECOND).map { File(intent.getStringExtra(it).orEmpty()) }
+        } else {
+            listOf(File(contentPath))
+        }
+        val controller = TogetherController(
+            native = host,
+            mode = if (isLinked) TogetherMode.LINK else TogetherMode.COOP,
+            core = if (isLinked) TogetherController.LINK_CORE else coreId.orEmpty(),
+            contents = contents,
+            game = gameName,
+            playerName = runCatching { android.provider.Settings.Global.getString(contentResolver, "device_name") }.getOrNull()
+                ?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL,
+            ownSave = { File(savePath).takeIf { it.isFile }?.readBytes() },
+            otherSaveFile = cacheDir.resolve("together_other.srm"),
+        )
+        together = controller
+        val invite = Invite.parse(intent.getStringExtra(TogetherExtras.CODE), intent.getStringExtra(TogetherExtras.ADDRESS))
+        when (togetherRole) {
+            TogetherExtras.LINK_HOST -> invite?.let { controller.host(it.code) }
+            TogetherExtras.LINK_GUEST, TogetherExtras.COOP_GUEST -> invite?.let { controller.join(it, patienceMs = 40_000) }
+        }
+        lifecycleScope.launch {
+            var before = TogetherPhase.OFF
+            controller.ui.collect { ui ->
+                if (ui.phase == TogetherPhase.PLAYING && before != TogetherPhase.PLAYING) {
+                    // The invitation closes by itself, but not while the host is still in a messenger.
+                    if (pauseOverlay.value == PauseOverlay.TOGETHER && lifecycle.currentState == Lifecycle.State.RESUMED) {
+                        pauseOverlay.value = PauseOverlay.CLOSED
+                    }
+                    controller.setPaused(pauseOverlay.value != PauseOverlay.CLOSED)
+                }
+                if (ui.phase == TogetherPhase.ENDED) pauseOverlay.value = PauseOverlay.TOGETHER
+                if (ui.phase == TogetherPhase.WAITING && ui.end != null) {
+                    launch {
+                        kotlinx.coroutines.delay(6_000)
+                        controller.dismissEnd()
+                    }
+                }
+                before = ui.phase
+            }
+        }
+        lifecycleScope.launch {
+            pauseOverlay.collect { controller.setPaused(it != PauseOverlay.CLOSED) }
+        }
+    }
+
+    /** Parks the running game for another device and ends it here. */
+    private fun handOver() {
+        val file = cacheDir.resolve("handover_out.state")
+        if (host.nativeCheckpointState(file.absolutePath)) {
+            handoverState = file
+        } else {
+            showMessage(R.string.handover_failed)
+        }
+        finishAndDeliverResult()
+    }
+
+    private fun goToLinkLobby() {
+        openLinkLobby = true
+        finishAndDeliverResult()
+    }
+
+    private fun showMessage(message: Int) =
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+
     companion object {
         private const val TAG = "EmulationActivity"
         private val isSessionActive = AtomicBoolean(false)
@@ -376,6 +476,8 @@ class EmulationActivity : ComponentActivity() {
         const val EXTRA_TOUCH_STICK_ENABLED = "com.romm.androidtv.emulation.EXTRA_TOUCH_STICK_ENABLED"
         const val EXTRA_TOUCH_CONTROL_HAPTICS_ENABLED =
             "com.romm.androidtv.emulation.EXTRA_TOUCH_CONTROL_HAPTICS_ENABLED"
+        const val EXTRA_ACHIEVEMENTS_USER = "com.romm.androidtv.emulation.EXTRA_ACHIEVEMENTS_USER"
+        const val EXTRA_ACHIEVEMENTS_TOKEN = "com.romm.androidtv.emulation.EXTRA_ACHIEVEMENTS_TOKEN"
         const val EXTRA_CONTROLLER_DEVICE_IDS =
             "com.romm.androidtv.emulation.EXTRA_CONTROLLER_DEVICE_IDS"
         const val EXTRA_CONTROLLER_RECONNECT_KEYS =
@@ -517,7 +619,19 @@ class EmulationActivity : ComponentActivity() {
         }
 
         sessionStarted = if (contentPath != null) {
-            host.nativeLoadCoreWithContent(corePath, systemDir, saveDir, contentPath)
+            if (isLinked) {
+                // Both consoles run inside SameBoy, whichever core usually plays this game.
+                host.nativeLoadLinkedCore(
+                    NativeLibretroHost.resolveBundledCorePathForCoreId(applicationContext, TogetherController.LINK_CORE).orEmpty(),
+                    systemDir,
+                    saveDir,
+                    intent.getStringExtra(TogetherExtras.FIRST).orEmpty(),
+                    intent.getStringExtra(TogetherExtras.SECOND).orEmpty(),
+                    if (togetherRole == TogetherExtras.LINK_HOST) 0 else 1,
+                )
+            } else {
+                host.nativeLoadCoreWithContent(corePath, systemDir, saveDir, contentPath)
+            }
         } else {
             host.nativeLoadTestCore(corePath, systemDir, saveDir)
         }
@@ -669,7 +783,29 @@ class EmulationActivity : ComponentActivity() {
                     "process-death recovery: stateRestored=$restored path=${recoveryFile?.absolutePath}",
                 )
             }
-            host.nativeConfigureAutosave(savePath, SRAM_CHECKPOINT_INTERVAL_SECONDS)
+            if (savedInstanceState == null) {
+                intent.getStringExtra(TogetherExtras.HANDOVER)?.let { path ->
+                    val restored = host.nativeRestoreState(path)
+                    File(path).delete()
+                    Log.i(TAG, "handover: restored=$restored")
+                    if (!restored) showMessage(R.string.handover_failed)
+                }
+            }
+            val ownSaveLost = isLinked && File(savePath).length() > 0 && !host.nativeRestoreSaveRam(savePath)
+            savesBlocked = isCoopGuest || ownSaveLost
+            if (!savesBlocked) host.nativeConfigureAutosave(savePath, SRAM_CHECKPOINT_INTERVAL_SECONDS)
+            if (ownSaveLost) {
+                Log.e(TAG, "link: own save does not fit, not starting")
+                pauseOverlay.value = PauseOverlay.TOGETHER
+            } else if (contentPath != null) {
+                setUpTogether(coreId, contentPath, savePath)
+                val user = intent.getStringExtra(EXTRA_ACHIEVEMENTS_USER)
+                val token = intent.getStringExtra(EXTRA_ACHIEVEMENTS_TOKEN)
+                // A guest plays the host's progress, and a linked pair has two memories.
+                if (user != null && token != null && togetherRole == null) {
+                    achievements = AchievementsRunner(host).also { it.start(user, token, contentPath) }
+                }
+            }
 
             val inputManager = getSystemService(INPUT_SERVICE) as InputManager
             inputManager.registerInputDeviceListener(controllerRouter, null)
@@ -827,6 +963,14 @@ class EmulationActivity : ComponentActivity() {
                             onSetTouchStickEnabled = ::setTouchStickEnabled,
                             onSetTouchControlHapticsEnabled = ::setTouchControlHapticsEnabled,
                             remotePadHost = remotePadHost,
+                            extras = GameExtras(
+                                game = gameName,
+                                together = together,
+                                achievements = achievements,
+                                role = togetherRole,
+                                onHandOver = if (coreId != null && togetherRole == null) ::handOver else null,
+                                onLinkCable = if (TogetherController.supportsLink(coreId) && togetherRole == null) ::goToLinkLobby else null,
+                            ),
                             onStop = { finishAndDeliverResult() },
                             onQuitAnywayAfterSaveFailure = { finishAndDeliverResult(forceQuitOnSaveFailure = true) },
                             onSetNativePaused = { paused -> host.nativeSetPaused(paused) },
@@ -896,6 +1040,10 @@ class EmulationActivity : ComponentActivity() {
     private fun checkpointIfRunning(): CheckpointOutcome = synchronized(checkpointLock) {
         if (!sessionStarted) return CheckpointOutcome.FAILED
         val path = savePath ?: return CheckpointOutcome.FAILED
+        if (savesBlocked) {
+            checkpointedHash = null
+            return CheckpointOutcome.NO_SAVE_MEMORY
+        }
         val saveMemorySizeBytes = host.nativeGetSramSizeBytes()
         if (saveMemorySizeBytes <= 0L) {
             checkpointedHash = null
@@ -1057,6 +1205,7 @@ class EmulationActivity : ComponentActivity() {
      * setResult(), from the same call site.
      */
     private fun finishAndDeliverResult(forceQuitOnSaveFailure: Boolean = false) {
+        resultDelivered = true
         val checkpointOutcome = checkpointIfRunning()
         if (checkpointOutcome == CheckpointOutcome.FAILED &&
             sessionStarted &&
@@ -1067,6 +1216,7 @@ class EmulationActivity : ComponentActivity() {
             // anyway (LIBRETRO_REFACTOR.md section 13, Phase 6 error screens).
             Log.w(TAG, "finishAndDeliverResult: checkpoint failed at quit, blocking for user decision")
             saveFailureVisible.value = true
+            resultDelivered = false
             return
         }
         saveFailureVisible.value = false
@@ -1146,7 +1296,10 @@ class EmulationActivity : ComponentActivity() {
         checkpointExecutor.shutdownNow()
         stopRemotePads()
         remotePadLifecycle.shutdown()
-        if (!isFinishing) {
+        together?.close()
+        achievements?.close()
+        // Also when something else closed the game, e.g. an invitation opened on top of it.
+        if (!resultDelivered) {
             checkpointIfRunning()
         }
         inputAdapter.stop()
@@ -1192,6 +1345,10 @@ class EmulationActivity : ComponentActivity() {
             result.checkpointedSavePath?.let { putExtra("checkpointed_save_path", it) }
             result.checkpointedSaveHash?.let { putExtra("checkpointed_save_hash", it) }
             if (stageRomId > 0L) putExtra("rom_id", stageRomId)
+            putExtra(TogetherExtras.GAME, gameName)
+            putExtra(EXTRA_CORE_ID, coreIdForMapping)
+            handoverState?.let { putExtra(TogetherExtras.RESULT_HANDOVER, it.absolutePath) }
+            putExtra(TogetherExtras.RESULT_LINK, openLinkLobby)
             if (stageRomHash.isNotBlank()) putExtra("rom_hash", stageRomHash)
             putExtra(EXTRA_ON_SCREEN_CONTROLS_ENABLED, onScreenControlsEnabled.value)
             putExtra(EXTRA_TOUCH_STICK_ENABLED, touchStickEnabled.value)
@@ -1404,6 +1561,8 @@ internal fun pauseOverlayOnBackground(current: PauseOverlay): PauseOverlay = whe
     PauseOverlay.MENU,
     PauseOverlay.CONTROLLER_MENU,
     PauseOverlay.PHONE_CONTROLLERS,
+    PauseOverlay.TOGETHER,
+    PauseOverlay.ACHIEVEMENTS,
     PauseOverlay.VIDEO_OPTIONS,
     PauseOverlay.CONTROLLER_SETTINGS,
     PauseOverlay.TOUCH_CONTROLLER_SETTINGS -> current
@@ -1435,6 +1594,17 @@ internal fun classifyCheckpointOutcome(
     checkpointSucceeded -> CheckpointOutcome.SAVED
     else -> CheckpointOutcome.FAILED
 }
+
+/** What this game offers beyond playing; null actions are not shown. */
+private class GameExtras(
+    val game: String,
+    val together: TogetherController?,
+    val achievements: AchievementsRunner?,
+    /** See [TogetherExtras.ROLE]; null in an ordinary game. */
+    val role: String?,
+    val onHandOver: (() -> Unit)?,
+    val onLinkCable: (() -> Unit)?,
+)
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -1469,6 +1639,7 @@ private fun EmulationScreen(
     onSetTouchStickEnabled: (Boolean) -> Unit,
     onSetTouchControlHapticsEnabled: (Boolean) -> Unit,
     remotePadHost: RemotePadHost?,
+    extras: GameExtras,
     onStop: () -> Unit,
     onQuitAnywayAfterSaveFailure: () -> Unit,
     onSetNativePaused: (Boolean) -> Unit,
@@ -1487,6 +1658,13 @@ private fun EmulationScreen(
     val backHoldProgress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val overlayState by pauseOverlay.collectAsState()
+    val togetherUi by remember(extras.together) { extras.together?.ui ?: MutableStateFlow(TogetherUi()) }.collectAsState()
+    val achievementNews by remember(extras.achievements) {
+        extras.achievements?.news ?: MutableStateFlow<com.romm.androidtv.achievements.AchievementNews?>(null)
+    }.collectAsState()
+    val achievementsAvailable by remember(extras.achievements) {
+        extras.achievements?.available ?: MutableStateFlow(false)
+    }.collectAsState()
     val saveFailureShown by saveFailureVisible.collectAsState(initial = false)
     val scanlinesOn by scanlinesEnabled.collectAsState()
     val integerScalingOn by integerScalingEnabled.collectAsState()
@@ -1620,7 +1798,39 @@ private fun EmulationScreen(
             }
         }
 
+        if (sessionStarted && overlayState == PauseOverlay.CLOSED) {
+            AchievementToast(achievementNews, Modifier.align(Alignment.TopCenter))
+            TogetherBanner(togetherUi, Modifier.align(Alignment.TopCenter))
+        }
+
         if (sessionStarted) {
+            if (overlayState == PauseOverlay.TOGETHER) {
+                val controller = extras.together
+                if (controller == null || togetherUi.phase == TogetherPhase.ENDED) {
+                    TogetherEndScreen(if (controller == null) TogetherEnd.STATE_FAILED else togetherUi.end, onQuit = onStop)
+                } else {
+                    LaunchedEffect(controller) { if (extras.role == null) controller.host() }
+                    TogetherHostScreen(
+                        ui = togetherUi,
+                        game = extras.game,
+                        onPlay = { pauseOverlay.value = PauseOverlay.CLOSED },
+                        onStop = {
+                            if (extras.role == null) {
+                                controller.stopHosting()
+                                pauseOverlay.value = PauseOverlay.CLOSED
+                            } else {
+                                onStop()
+                            }
+                        },
+                    )
+                }
+            }
+            if (overlayState == PauseOverlay.ACHIEVEMENTS) {
+                AchievementsScreen(
+                    load = { extras.achievements?.list().orEmpty() },
+                    onBack = { pauseOverlay.value = PauseOverlay.MENU },
+                )
+            }
             if (overlayState == PauseOverlay.MENU || overlayState == PauseOverlay.VIDEO_OPTIONS) {
                 PauseMenuOverlay(
                     enabled = overlayState == PauseOverlay.MENU,
@@ -1643,6 +1853,17 @@ private fun EmulationScreen(
                         null
                     },
                     onQuit = onStop,
+                    more = buildList {
+                        if (extras.together != null && extras.role == null) {
+                            add(R.string.together_menu to { pauseOverlay.value = PauseOverlay.TOGETHER })
+                        }
+                        extras.onLinkCable?.let { add(R.string.link_menu to it) }
+                        if (achievementsAvailable) {
+                            add(R.string.achievements_title to { pauseOverlay.value = PauseOverlay.ACHIEVEMENTS })
+                        }
+                        // Two players cannot both take the one game along.
+                        if (togetherUi.phase != TogetherPhase.PLAYING) extras.onHandOver?.let { add(R.string.handover_menu to it) }
+                    },
                 )
             }
 
@@ -1764,6 +1985,8 @@ enum class PauseOverlay {
     /** Touchscreen-only controller-settings menu; the core stays paused. */
     CONTROLLER_MENU,
     /** QR code and code for using phones as controllers; the core stays paused. */
+    TOGETHER,
+    ACHIEVEMENTS,
     PHONE_CONTROLLERS,
     /** The shared video-options dialog is visible; the core stays paused. */
     VIDEO_OPTIONS,
@@ -1796,6 +2019,8 @@ internal fun quickBackTransition(current: PauseOverlay): PauseOverlay = when (cu
     PauseOverlay.MENU -> PauseOverlay.CLOSED
     PauseOverlay.CONTROLLER_MENU -> PauseOverlay.MENU
     PauseOverlay.PHONE_CONTROLLERS -> PauseOverlay.CLOSED
+    PauseOverlay.TOGETHER -> PauseOverlay.CLOSED
+    PauseOverlay.ACHIEVEMENTS -> PauseOverlay.MENU
     PauseOverlay.VIDEO_OPTIONS -> PauseOverlay.MENU
     PauseOverlay.CONTROLLER_SETTINGS -> PauseOverlay.MENU
     PauseOverlay.TOUCH_CONTROLLER_SETTINGS -> PauseOverlay.MENU
@@ -1913,11 +2138,13 @@ private fun PauseMenuOverlay(
     onOpenControllerSettings: () -> Unit,
     onOpenPhoneControllers: (() -> Unit)?,
     onQuit: () -> Unit,
+    /** Further entries: text resource and action. */
+    more: List<Pair<Int, () -> Unit>> = emptyList(),
 ) {
     var showQuitConfirm by remember { mutableStateOf(false) }
     val deviceProfile = rememberDeviceProfile()
     val pauseMenuScrollState = rememberScrollState()
-    val shouldScroll = deviceProfile.hasTouchscreen && deviceProfile.isCompactHeight
+    val shouldScroll = more.isNotEmpty() || (deviceProfile.hasTouchscreen && deviceProfile.isCompactHeight)
     val resumeFocusRequester = remember { FocusRequester() }
     val videoOptionsFocusRequester = remember { FocusRequester() }
     val controllerSettingsFocusRequester = remember { FocusRequester() }
@@ -1993,6 +2220,12 @@ private fun PauseMenuOverlay(
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth().focusRequester(phoneControllersFocusRequester),
                 ) { Text(stringResource(R.string.pad_title)) }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            more.forEach { (label, action) ->
+                TvOutlinedButton(onClick = action, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(label))
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
             TvOutlinedButton(

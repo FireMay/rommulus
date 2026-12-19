@@ -1,0 +1,8 @@
+{
+  // Relay for playing together over the internet. Free plan is enough.
+  "name": "rommulus-together",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-01",
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}
