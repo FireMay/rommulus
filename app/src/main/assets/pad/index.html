@@ -18,6 +18,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0d16;color:#eef0fb;
 .dpad i.on{background:#7667f0;border-color:#b9b0ff}
 .stick{border-radius:50%}
 .stick i{width:46%;height:46%;border-radius:50%;background:#5b638a}
+.joy{border-radius:50%;background:#05060b;border:2px solid #7667f0aa}
+.joy.on{background:#05060b;border-color:#b9b0ff}
+.joy i{width:43%;height:43%;border-radius:50%;border:4px solid #fff;background:linear-gradient(#f1eeff,#cfc7fb)}
+#swap{position:fixed;top:56%;left:50%;transform:translate(-50%,-50%);font:600 16px system-ui,sans-serif;color:#fff;background:#6a5be6;border:0;border-radius:12px;padding:12px 18px}
+#swap[hidden]{display:none}
 #top{position:fixed;top:42%;left:50%;transform:translate(-50%,-50%);font-size:20px;color:#aeb5d6;white-space:nowrap;pointer-events:none}
 #info{position:fixed;inset:0;display:flex;flex-direction:column;gap:18px;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0b0d16}
 #info[hidden]{display:none}
@@ -29,13 +34,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0d16;color:#eef0fb;
 </style>
 </head>
 <body>
-<div id="pad"></div><div id="top"></div><div id="turn"></div>
+<div id="pad"></div><div id="top"></div><button id="swap" type="button" hidden></button><div id="turn"></div>
 <div id="info"><p id="msg"></p><button id="go" type="button"></button><a id="app" hidden></a></div>
 <script>
 (function(){
 var de=(navigator.language||'de').toLowerCase().indexOf('de')===0;
-var T=de?{start:'Dieses Handy wird zum Controller für den Fernseher.',go:'Loslegen',app:'In der RomMulus-App öffnen',turn:'Bitte das Handy quer halten',player:'Spieler ',lost:'Verbindung zum Fernseher verloren. Läuft dort noch ein Spiel? Es wird automatisch neu versucht.',full:'Alle Plätze sind schon belegt.',link:'Dieser Link ist abgelaufen. Scanne den QR-Code auf dem Fernseher noch einmal.',menu:'Menü',open:' · Menü offen'}
-:{start:'This phone becomes a controller for the TV.',go:'Start',app:'Open in the RomMulus app',turn:'Please turn your phone sideways',player:'Player ',lost:'Connection to the TV was lost. Is a game still running? Retrying automatically.',full:'All player slots are taken.',link:'This link has expired. Scan the QR code on the TV again.',menu:'Menu',open:' · Menu open'};
+var T=de?{start:'Dieses Handy wird zum Controller für den Fernseher.',go:'Loslegen',app:'In der RomMulus-App öffnen',turn:'Bitte das Handy quer halten',player:'Spieler ',lost:'Verbindung zum Fernseher verloren. Läuft dort noch ein Spiel? Es wird automatisch neu versucht.',full:'Alle Plätze sind schon belegt.',link:'Dieser Link ist abgelaufen. Scanne den QR-Code auf dem Fernseher noch einmal.',menu:'Menü',open:' · Menü offen',stick:'Stick statt Kreuz',cross:'Kreuz statt Stick'}
+:{start:'This phone becomes a controller for the TV.',go:'Start',app:'Open in the RomMulus app',turn:'Please turn your phone sideways',player:'Player ',lost:'Connection to the TV was lost. Is a game still running? Retrying automatically.',full:'All player slots are taken.',link:'This link has expired. Scan the QR code on the TV again.',menu:'Menu',open:' · Menu open',stick:'Use a stick',cross:'Use the cross'};
 var $=function(i){return document.getElementById(i)},pad=$('pad'),info=$('info');
 document.documentElement.lang=de?'de':'en';
 $('msg').textContent=T.start;$('go').textContent=T.go;$('turn').textContent=T.turn;
@@ -45,48 +50,51 @@ var id;try{id=sessionStorage.getItem('pad')}catch(e){}
 if(!id){id='web-'+Math.random().toString(36).slice(2)+Date.now().toString(36);try{sessionStorage.setItem('pad',id)}catch(e){}}
 var ws,layout=[],items=[],player=0,menu=false,state={b:0,a:[0,0,0,0]},last='',welcomed=false,stopped=false,ever=false,timer;
 function show(m,button){$('msg').textContent=m;$('go').hidden=!button;info.hidden=false}
-function top(){$('top').textContent=player?T.player+player+(menu?T.open:''):''}
+var joy=false;try{joy=localStorage.getItem('stick')==='1'}catch(e){}
+function top(){$('swap').hidden=!(player&&menu&&layout.some(function(c){return c.j}));$('swap').textContent=joy?T.cross:T.stick;$('top').textContent=player?T.player+player+(menu?T.open:''):''}
 function send(force){var m='S '+state.b+' '+state.a.join(' ');if(ws&&ws.readyState===1&&(force||m!==last)){last=m;ws.send(m)}}
 function connect(){
  clearTimeout(timer);if(stopped||(ws&&ws.readyState<2))return;welcomed=false;
  var s=ws=new WebSocket('ws://'+location.host+'/ws?t='+token+'&id='+id+'&n='+encodeURIComponent(de?'Browser':'Browser'));
  s.onmessage=function(e){if(s!==ws)return;var d=e.data;
   if(d[0]==='W'){welcomed=ever=true;player=+d.split('|')[1];info.hidden=true;top();last='';send(true)}
-  else if(d[0]==='L'){layout=JSON.parse(d.slice(2));build()}
+  else if(d[0]==='L'){layout=JSON.parse(d.slice(2));build();top()}
   else if(d[0]==='P'){menu=d==='P|1';top()}
   else if(d==='F'){stopped=true;show(T.full,true)}};
  s.onclose=function(){if(s!==ws||stopped)return;player=0;top();show(welcomed||ever?T.lost:T.link,!ever);if(ever)timer=setTimeout(connect,1500)}}
 function build(){
  pad.textContent='';items=[];var W=pad.clientWidth,H=pad.clientHeight,lim=function(v,a,b){return Math.max(a,Math.min(b,v))};
  layout.forEach(function(c){var w=W*c.w,h=H*c.h,el=document.createElement('div');el.className='c';
-  if(c.k==='d')w=h=lim(Math.min(w,h),72,220);
+  var stick=joy&&c.j;if(c.k==='d')w=h=lim(Math.min(w,h),72,220)*(stick&&!layout.some(function(o){return o.k==='s'})?1.3:1);
   else if(c.k==='s')w=h=lim(Math.min(w,h),64,156);
   else if(c.k==='b'&&c.c)w=h=lim(Math.min(w,h)*(c.w>.07?1.25:1),36,96);
   else{w=lim(w,48,c.k==='m'?104:120);h=lim(h,36,64)}
   var x=lim(W*c.x,w/2,W-w/2),y=lim(H*c.y,h/2,H-h/2);
   el.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
   var it={c:c,x:x,y:y,w:w,h:h,el:el,parts:[]};
-  if(c.k==='d'){el.classList.add('dpad');[['u',34,0,32,36],['n',34,64,32,36],['e',0,34,36,32],['r',64,34,36,32]].forEach(function(p){var i=document.createElement('i');i.style.cssText='left:'+p[1]+'%;top:'+p[2]+'%;width:'+p[3]+'%;height:'+p[4]+'%';el.appendChild(i);it.parts.push([c[p[0]],i])})}
+  if(stick){el.classList.add('joy');it.knob=document.createElement('i');el.appendChild(it.knob);it.joy=true}
+  else if(c.k==='d'){el.classList.add('dpad');[['u',34,0,32,36],['n',34,64,32,36],['e',0,34,36,32],['r',64,34,36,32]].forEach(function(p){var i=document.createElement('i');i.style.cssText='left:'+p[1]+'%;top:'+p[2]+'%;width:'+p[3]+'%;height:'+p[4]+'%';el.appendChild(i);it.parts.push([c[p[0]],i])})}
   else if(c.k==='s'){el.classList.add('stick');it.knob=document.createElement('i');el.appendChild(it.knob)}
   else{if(c.c)el.classList.add('round');el.textContent=c.k==='m'?T.menu:c.l;if(el.textContent.length>3)el.style.fontSize='13px'}
   pad.appendChild(el);items.push(it)})}
 var owner={},menuDown=false;
 function frame(e){
  if(!info.hidden)return;e.preventDefault();
- var r=pad.getBoundingClientRect(),b=0,a=[0,0,0,0],m=false,live={};
+ if(e.target===$('swap')){if(e.type==='touchstart'){joy=!joy;try{localStorage.setItem('stick',joy?'1':'0')}catch(x){}owner={};state={b:0,a:[0,0,0,0]};send(true);build();top()}return}
+ var r=pad.getBoundingClientRect(),b=0,a=[0,0,0,0],m=false,live={},quiet=0;items.forEach(function(i){if(i.joy){i.kx=i.ky=0;quiet=i.c.u|i.c.n|i.c.e|i.c.r}});
  for(var n=0;n<e.touches.length;n++){var t=e.touches[n],x=t.clientX-r.left,y=t.clientY-r.top;live[t.identifier]=1;
   var own=owner[t.identifier];
   if(!own){own=null;items.forEach(function(i){var g=i.c.k==='b'?1.15:1.1;if(Math.abs(x-i.x)<=i.w/2*g&&Math.abs(y-i.y)<=i.h/2*g&&(!own||Math.hypot(x-i.x,y-i.y)<Math.hypot(x-own.x,y-own.y)))own=i});
    if(own&&(own.c.k==='s'||own.c.k==='d'))owner[t.identifier]=own}
   if(!own)continue;var c=own.c,dx=(x-own.x)/(own.w/2),dy=(y-own.y)/(own.h/2);
   if(c.k==='b')b|=c.b;else if(c.k==='m')m=true;
-  else if(c.k==='d'){var L=Math.hypot(dx,dy);if(L>.22){if(dy<-.38*L)b|=c.u;if(dy>.38*L)b|=c.n;if(dx<-.38*L)b|=c.e;if(dx>.38*L)b|=c.r}}
+  else if(c.k==='d'){var L=Math.hypot(dx,dy);if(own.joy){own.kx=dx/Math.max(1,L);own.ky=dy/Math.max(1,L)}if(L>.22){if(dy<-.38*L)b|=c.u;if(dy>.38*L)b|=c.n;if(dx<-.38*L)b|=c.e;if(dx>.38*L)b|=c.r}}
   else{var q=Math.max(1,Math.hypot(dx,dy));a[c.a]=Math.round(dx/q*32767);a[c.a+1]=Math.round(dy/q*32767)}}
  for(var k in owner)if(!live[k])delete owner[k];
- if((b&~state.b)||(m&&!menuDown))try{navigator.vibrate&&navigator.vibrate(12)}catch(x){}
+ if((b&~state.b&~quiet)||(m&&!menuDown))try{navigator.vibrate&&navigator.vibrate(12)}catch(x){}
  if(m&&!menuDown&&ws&&ws.readyState===1)ws.send('M');menuDown=m;
  state={b:b,a:a};send(false);
- items.forEach(function(i){var c=i.c;if(c.k==='d')i.parts.forEach(function(p){p[1].className=b&p[0]?'on':''});
+ items.forEach(function(i){var c=i.c;if(i.joy){i.el.classList.toggle('on',!!(i.kx||i.ky));i.knob.style.transform='translate('+i.kx*66+'%,'+i.ky*66+'%)'}else if(c.k==='d')i.parts.forEach(function(p){p[1].className=b&p[0]?'on':''});
   else if(c.k==='s')i.knob.style.transform='translate('+a[c.a]/32767*55+'%,'+a[c.a+1]/32767*55+'%)';
   else i.el.classList.toggle('on',c.k==='m'?m:!!(b&c.b))})}
 ['touchstart','touchmove','touchend','touchcancel'].forEach(function(n){document.addEventListener(n,frame,{passive:false})});

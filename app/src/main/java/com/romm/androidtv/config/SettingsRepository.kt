@@ -193,6 +193,17 @@ class SettingsRepository(
         _onScreenGameControlsFlow.value = enabled
     }
 
+    /** Shows the on-screen D-pad as a thumb stick. Off by default. */
+    fun touchStickEnabled(): Boolean = prefs.getBoolean(KEY_TOUCH_STICK, false)
+
+    private val _touchStickFlow = MutableStateFlow(touchStickEnabled())
+    val touchStickFlow: StateFlow<Boolean> = _touchStickFlow.asStateFlow()
+
+    fun setTouchStickEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TOUCH_STICK, enabled).apply()
+        _touchStickFlow.value = enabled
+    }
+
     /** Optional light vibration for touch-control press edges. Off by default. */
     fun touchControlHapticsEnabled(): Boolean = prefs.getBoolean(KEY_TOUCH_CONTROL_HAPTICS, false)
 
@@ -279,6 +290,7 @@ class SettingsRepository(
         private const val KEY_INTEGER_SCALING_ENABLED = "video_integer_scaling_enabled"
         private const val KEY_SHARP_FILTER_ENABLED = "video_sharp_filter_enabled"
         private const val KEY_ON_SCREEN_GAME_CONTROLS = "on_screen_game_controls"
+        private const val KEY_TOUCH_STICK = "touch_dpad_as_stick"
         private const val KEY_TOUCH_CONTROL_HAPTICS = "touch_control_haptics"
         private const val KEY_SEGACD_BIOS_ID = "segacd_bios_id"
         private const val KEY_SEGACD_BIOS_FILE_NAME = "segacd_bios_file_name"

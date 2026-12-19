@@ -173,6 +173,16 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `touch stick defaults off and persists`() {
+        val prefs = FakeSharedPreferences()
+        val repo = SettingsRepository(prefs, defaultOrigin = "https://example.com")
+        assertThat(repo.touchStickEnabled()).isFalse()
+        repo.setTouchStickEnabled(true)
+        assertThat(SettingsRepository(prefs, defaultOrigin = "https://example.com").touchStickEnabled()).isTrue()
+        assertThat(repo.touchStickFlow.value).isTrue()
+    }
+
+    @Test
     fun `touch control haptics default off and persist globally`() {
         val prefs = FakeSharedPreferences()
         val repo1 = SettingsRepository(prefs, defaultOrigin = "https://example.com")

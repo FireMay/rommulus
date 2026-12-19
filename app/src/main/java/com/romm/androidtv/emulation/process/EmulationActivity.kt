@@ -102,6 +102,7 @@ import com.romm.androidtv.emulation.model.SessionDescriptorPatch
 import com.romm.androidtv.emulation.model.sha256Hex
 import com.romm.androidtv.emulation.nativehost.NativeLibretroHost
 import com.romm.androidtv.emulation.touch.TouchControllerOverlay
+import com.romm.androidtv.emulation.touch.supportsJoystickDpad
 import com.romm.androidtv.emulation.touch.TouchInputCoordinator
 import com.romm.androidtv.remotepad.RemotePadConnectScreen
 import com.romm.androidtv.remotepad.RemotePadHost
@@ -292,6 +293,10 @@ class EmulationActivity : ComponentActivity() {
         settingsRepository.setOnScreenGameControlsEnabled(enabled)
     }
 
+    private val touchStickEnabled by lazy { settingsRepository.touchStickFlow }
+
+    private fun setTouchStickEnabled(enabled: Boolean) = settingsRepository.setTouchStickEnabled(enabled)
+
     private val touchControlHapticsEnabled by lazy { settingsRepository.touchControlHapticsFlow }
 
     private fun setTouchControlHapticsEnabled(enabled: Boolean) {
@@ -368,6 +373,7 @@ class EmulationActivity : ComponentActivity() {
         const val EXTRA_ROM_ID = "com.romm.androidtv.emulation.EXTRA_ROM_ID"
         const val EXTRA_ON_SCREEN_CONTROLS_ENABLED =
             "com.romm.androidtv.emulation.EXTRA_ON_SCREEN_CONTROLS_ENABLED"
+        const val EXTRA_TOUCH_STICK_ENABLED = "com.romm.androidtv.emulation.EXTRA_TOUCH_STICK_ENABLED"
         const val EXTRA_TOUCH_CONTROL_HAPTICS_ENABLED =
             "com.romm.androidtv.emulation.EXTRA_TOUCH_CONTROL_HAPTICS_ENABLED"
         const val EXTRA_CONTROLLER_DEVICE_IDS =
@@ -424,6 +430,9 @@ class EmulationActivity : ComponentActivity() {
             setOnScreenControlsEnabled(
                 intent.getBooleanExtra(EXTRA_ON_SCREEN_CONTROLS_ENABLED, true),
             )
+        }
+        if (intent.hasExtra(EXTRA_TOUCH_STICK_ENABLED)) {
+            setTouchStickEnabled(intent.getBooleanExtra(EXTRA_TOUCH_STICK_ENABLED, false))
         }
         if (intent.hasExtra(EXTRA_TOUCH_CONTROL_HAPTICS_ENABLED)) {
             setTouchControlHapticsEnabled(
@@ -806,6 +815,7 @@ class EmulationActivity : ComponentActivity() {
                             sharpFilterEnabled = sharpFilterEnabled,
                             hasTouchscreen = hasTouchscreen,
                             onScreenControlsEnabled = onScreenControlsEnabled,
+                            touchStickEnabled = touchStickEnabled,
                             touchControlHapticsEnabled = touchControlHapticsEnabled,
                             touchCoordinator = touchCoordinator,
                             touchLayoutOverride = coreIdForMapping?.let(touchLayoutRepository::load),
@@ -814,6 +824,7 @@ class EmulationActivity : ComponentActivity() {
                             onSetIntegerScalingEnabled = ::setIntegerScalingEnabled,
                             onSetSharpFilterEnabled = ::setSharpFilterEnabled,
                             onSetOnScreenControlsEnabled = ::setOnScreenControlsEnabled,
+                            onSetTouchStickEnabled = ::setTouchStickEnabled,
                             onSetTouchControlHapticsEnabled = ::setTouchControlHapticsEnabled,
                             remotePadHost = remotePadHost,
                             onStop = { finishAndDeliverResult() },
@@ -1183,6 +1194,7 @@ class EmulationActivity : ComponentActivity() {
             if (stageRomId > 0L) putExtra("rom_id", stageRomId)
             if (stageRomHash.isNotBlank()) putExtra("rom_hash", stageRomHash)
             putExtra(EXTRA_ON_SCREEN_CONTROLS_ENABLED, onScreenControlsEnabled.value)
+            putExtra(EXTRA_TOUCH_STICK_ENABLED, touchStickEnabled.value)
             putExtra(EXTRA_TOUCH_CONTROL_HAPTICS_ENABLED, touchControlHapticsEnabled.value)
             putExtra(
                 EXTRA_CONTROLLER_RECONNECT_KEYS,
@@ -1445,6 +1457,7 @@ private fun EmulationScreen(
     sharpFilterEnabled: StateFlow<Boolean>,
     hasTouchscreen: Boolean,
     onScreenControlsEnabled: StateFlow<Boolean>,
+    touchStickEnabled: StateFlow<Boolean>,
     touchControlHapticsEnabled: StateFlow<Boolean>,
     touchCoordinator: TouchInputCoordinator,
     touchLayoutOverride: com.romm.androidtv.emulation.touch.TouchLayoutOverrideDocument?,
@@ -1453,6 +1466,7 @@ private fun EmulationScreen(
     onSetIntegerScalingEnabled: (Boolean) -> Boolean,
     onSetSharpFilterEnabled: (Boolean) -> Boolean,
     onSetOnScreenControlsEnabled: (Boolean) -> Unit,
+    onSetTouchStickEnabled: (Boolean) -> Unit,
     onSetTouchControlHapticsEnabled: (Boolean) -> Unit,
     remotePadHost: RemotePadHost?,
     onStop: () -> Unit,
@@ -1478,6 +1492,7 @@ private fun EmulationScreen(
     val integerScalingOn by integerScalingEnabled.collectAsState()
     val sharpFilterOn by sharpFilterEnabled.collectAsState()
     val onScreenControlsOn by onScreenControlsEnabled.collectAsState()
+    val touchStickOn by touchStickEnabled.collectAsState()
     val touchControlHapticsOn by touchControlHapticsEnabled.collectAsState()
     val touchControlsEnabled = hasTouchscreen && onScreenControlsOn
     var persistenceError by remember { mutableStateOf(false) }
@@ -1600,6 +1615,7 @@ private fun EmulationScreen(
                     onPause = { pauseOverlay.value = PauseOverlay.MENU },
                     hapticsEnabled = touchControlHapticsOn,
                     layoutOverride = activeTouchLayoutOverride,
+                    dpadAsStick = touchStickOn,
                 )
             }
         }
@@ -1686,6 +1702,8 @@ private fun EmulationScreen(
                 ControllerSettingsMenu(
                     onScreenControlsEnabled = onScreenControlsOn,
                     onSetOnScreenControlsEnabled = onSetOnScreenControlsEnabled,
+                    touchStickEnabled = touchStickOn.takeIf { supportsJoystickDpad(coreIdForMapping.orEmpty()) },
+                    onSetTouchStickEnabled = onSetTouchStickEnabled,
                     touchControlHapticsEnabled = touchControlHapticsOn,
                     onSetTouchControlHapticsEnabled = onSetTouchControlHapticsEnabled,
                     onOpenPhysicalControllerSettings = {
@@ -2014,6 +2032,8 @@ private fun PauseMenuOverlay(
 private fun ControllerSettingsMenu(
     onScreenControlsEnabled: Boolean,
     onSetOnScreenControlsEnabled: (Boolean) -> Unit,
+    touchStickEnabled: Boolean?,
+    onSetTouchStickEnabled: (Boolean) -> Unit,
     touchControlHapticsEnabled: Boolean,
     onSetTouchControlHapticsEnabled: (Boolean) -> Unit,
     onOpenPhysicalControllerSettings: () -> Unit,
@@ -2023,6 +2043,8 @@ private fun ControllerSettingsMenu(
     val physicalSettingsFocusRequester = remember { FocusRequester() }
     val onScreenControlsInteractionSource = remember { MutableInteractionSource() }
     val onScreenControlsFocused by onScreenControlsInteractionSource.collectIsFocusedAsState()
+    val stickInteractionSource = remember { MutableInteractionSource() }
+    val stickFocused by stickInteractionSource.collectIsFocusedAsState()
     val hapticsInteractionSource = remember { MutableInteractionSource() }
     val hapticsFocused by hapticsInteractionSource.collectIsFocusedAsState()
     val scrollState = rememberScrollState()
@@ -2108,6 +2130,40 @@ private fun ControllerSettingsMenu(
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+                if (touchStickEnabled != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = touchStickEnabled,
+                                interactionSource = stickInteractionSource,
+                                indication = null,
+                                role = Role.Switch,
+                                onValueChange = onSetTouchStickEnabled,
+                            )
+                            .border(
+                                BorderStroke(
+                                    3.dp,
+                                    if (stickFocused) RommTvColors.Romm300 else Color.Transparent,
+                                ),
+                                RoundedCornerShape(8.dp),
+                            )
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.touch_stick_setting),
+                            color = RommTvColors.TextPrimary,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Switch(
+                            checked = touchStickEnabled,
+                            onCheckedChange = null,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

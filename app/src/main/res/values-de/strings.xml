@@ -615,4 +615,7 @@
     <string name="server_search_running">Suche deinen RomM-Server im Heimnetz…</string>
     <string name="server_search_nothing">Kein RomM-Server im Heimnetz gefunden. Bitte gib die Adresse ein.</string>
     <string name="server_search_result">%1$s verwenden (RomM %2$s)</string>
+    <string name="touch_stick_setting">Stick statt Steuerkreuz</string>
+    <string name="pad_use_stick">Stick statt Steuerkreuz</string>
+    <string name="pad_use_cross">Steuerkreuz statt Stick</string>
 </resources>

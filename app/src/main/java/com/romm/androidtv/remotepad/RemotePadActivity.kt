@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import com.romm.androidtv.controller.model.LogicalControl
 import com.romm.androidtv.emulation.touch.TouchControllerOverlay
 import com.romm.androidtv.emulation.touch.TouchControllerState
 import com.romm.androidtv.emulation.touch.TouchLayoutRepository
+import com.romm.androidtv.emulation.touch.supportsJoystickDpad
 import com.romm.androidtv.library.RommTheme
 import com.romm.androidtv.library.ui.RommTvColors
 import com.romm.androidtv.library.ui.RommTvTheme
@@ -114,7 +116,8 @@ class RemotePadActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val settings = getSharedPreferences(SettingsRepository.PREFS_NAME, MODE_PRIVATE)
-        applyTheme(RommTheme.fromStorage(SettingsRepository(settings, com.romm.androidtv.BuildConfig.ROMM_ORIGIN).theme()))
+        val preferences = SettingsRepository(settings, com.romm.androidtv.BuildConfig.ROMM_ORIGIN)
+        applyTheme(RommTheme.fromStorage(preferences.theme()))
         val layouts = TouchLayoutRepository(settings)
         setContent {
             RommTvTheme {
@@ -123,7 +126,7 @@ class RemotePadActivity : ComponentActivity() {
                         Screen.Search -> SearchContent()
                         is Screen.EnterCode -> CodeContent(current.target)
                         is Screen.Connecting -> WaitingContent(current.name)
-                        is Screen.Playing -> PlayingContent(current, layouts)
+                        is Screen.Playing -> PlayingContent(current, layouts, preferences)
                     }
                 }
             }
@@ -399,13 +402,14 @@ class RemotePadActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun PlayingContent(playing: Screen.Playing, layouts: TouchLayoutRepository) {
+    private fun PlayingContent(playing: Screen.Playing, layouts: TouchLayoutRepository, preferences: SettingsRepository) {
         val profile = CoreControllerProfiles.byCoreId(playing.coreId)
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             if (profile == null) {
                 Page { Text(stringResource(R.string.pad_update_app), color = RommTvColors.TextPrimary) }
                 return@Box
             }
+            val stick by preferences.touchStickFlow.collectAsState()
             val override = remember(playing.coreId) { layouts.load(playing.coreId) ?: dedicatedPadLayout(playing.coreId) }
             Column(
                 Modifier.align(Alignment.Center).padding(bottom = 40.dp),
@@ -434,7 +438,22 @@ class RemotePadActivity : ComponentActivity() {
                 onPause = { client.menu() },
                 hapticsEnabled = true,
                 layoutOverride = override,
+                dpadAsStick = stick,
+                stickScale = 1.3f,
             )
+            // Above the controls, so it stays tappable. Shown only while the menu is open on the TV.
+            if (playing.menuOpen && supportsJoystickDpad(playing.coreId)) {
+                TvButton(
+                    onClick = {
+                        preferences.setTouchStickEnabled(!stick)
+                        touch.reset()
+                        push()
+                    },
+                    modifier = Modifier.align(Alignment.Center).padding(top = 84.dp),
+                ) {
+                    Text(stringResource(if (stick) R.string.pad_use_cross else R.string.pad_use_stick))
+                }
+            }
         }
     }
 

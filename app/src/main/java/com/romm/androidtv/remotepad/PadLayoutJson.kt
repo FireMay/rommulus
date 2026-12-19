@@ -13,6 +13,7 @@ import com.romm.androidtv.emulation.touch.TouchControlShape
 import com.romm.androidtv.emulation.touch.TouchLayoutOverride
 import com.romm.androidtv.emulation.touch.TouchLayoutOverrideDocument
 import com.romm.androidtv.emulation.touch.resolve
+import com.romm.androidtv.emulation.touch.supportsJoystickDpad
 
 /** Describes the console's default touch layout for the browser pad. */
 internal fun padLayoutJson(profile: CoreControllerProfile, localize: (String) -> String): String =
@@ -28,7 +29,8 @@ internal fun padLayoutJson(profile: CoreControllerProfile, localize: (String) ->
             }
             is ResolvedTouchControl.Dpad ->
                 "{\"k\":\"d\",$place,\"u\":${padMask(resolved.up.target)},\"n\":${padMask(resolved.down.target)}," +
-                    "\"e\":${padMask(resolved.left.target)},\"r\":${padMask(resolved.right.target)}}"
+                    "\"e\":${padMask(resolved.left.target)},\"r\":${padMask(resolved.right.target)}," +
+                    "\"j\":${supportsJoystickDpad(profile.coreId)}}"
             is ResolvedTouchControl.Stick ->
                 "{\"k\":\"s\",$place,\"a\":${if (resolved.xAxis.target == LogicalControl.AXIS_RX) 2 else 0}}"
             is ResolvedTouchControl.Menu -> "{\"k\":\"m\",$place}"

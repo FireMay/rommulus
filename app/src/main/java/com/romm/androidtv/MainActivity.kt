@@ -1727,6 +1727,10 @@ class MainActivity : ComponentActivity() {
                     settingsRepository.onScreenGameControlsEnabled(),
                 )
                 putExtra(
+                    com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_TOUCH_STICK_ENABLED,
+                    settingsRepository.touchStickEnabled(),
+                )
+                putExtra(
                     com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_TOUCH_CONTROL_HAPTICS_ENABLED,
                     settingsRepository.touchControlHapticsEnabled(),
                 )
@@ -1852,6 +1856,11 @@ class MainActivity : ComponentActivity() {
                     com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_ON_SCREEN_CONTROLS_ENABLED,
                     true,
                 ),
+            )
+        }
+        if (data.hasExtra(com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_TOUCH_STICK_ENABLED)) {
+            settingsRepository.setTouchStickEnabled(
+                data.getBooleanExtra(com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_TOUCH_STICK_ENABLED, false),
             )
         }
         if (data.hasExtra(com.romm.androidtv.emulation.process.EmulationActivity.EXTRA_TOUCH_CONTROL_HAPTICS_ENABLED)) {

@@ -640,4 +640,7 @@
     <string name="server_search_running">Looking for your RomM server in the home network…</string>
     <string name="server_search_nothing">No RomM server found in the home network. Please enter the address.</string>
     <string name="server_search_result">Use %1$s (RomM %2$s)</string>
+    <string name="touch_stick_setting">Thumb stick instead of D-pad</string>
+    <string name="pad_use_stick">Use a thumb stick</string>
+    <string name="pad_use_cross">Use the D-pad</string>
 </resources>

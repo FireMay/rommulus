@@ -39,6 +39,9 @@ fun TouchControllerOverlay(
     hapticsEnabled: Boolean,
     modifier: Modifier = Modifier,
     layoutOverride: TouchLayoutOverrideDocument? = null,
+    /** Draws and handles the D-pad as a thumb stick. The game still receives D-pad directions. */
+    dpadAsStick: Boolean = false,
+    stickScale: Float = 1f,
 ) {
     val deviceProfile = rememberDeviceProfile()
     if (!deviceProfile.hasTouchscreen) return
@@ -49,6 +52,10 @@ fun TouchControllerOverlay(
     val resolvedControls = remember(profile, layout) {
         layout.controls.filter { it.visible }.map { it.resolve(profile) }
     }
+    val joystick = dpadAsStick && supportsJoystickDpad(profile.coreId)
+    // Only grow the stick where the console has no other sticks it could cover.
+    val joystickScale = if (resolvedControls.any { it is ResolvedTouchControl.Stick }) 1f else stickScale
+    var joystickKnob by remember { mutableStateOf<TouchPoint?>(null) }
     val density = LocalDensity.current
     val view = LocalView.current
     var visualFrame by remember {
@@ -64,15 +71,19 @@ fun TouchControllerOverlay(
             maxHeight,
             density,
             deviceProfile.foldingFeature,
+            joystick,
+            joystickScale,
         ) {
             resolvedControls.map { resolved ->
                 val definition = resolved.definition
                 val center = avoidFold(definition.center, deviceProfile.foldingFeature)
+                val isJoystick = joystick && resolved is ResolvedTouchControl.Dpad
                 val size = renderedSize(definition, maxWidth, maxHeight)
+                    .let { if (isJoystick) it.scaled(joystickScale) else it }
                 val bounds = with(density) {
                     TouchBounds(
-                        centerX = (maxWidth * center.x).toPx(),
-                        centerY = (maxHeight * center.y).toPx(),
+                        centerX = centerWithin(maxWidth * center.x, size.width, maxWidth).toPx(),
+                        centerY = centerWithin(maxHeight * center.y, size.height, maxHeight).toPx(),
                         width = size.width.toPx(),
                         height = size.height.toPx(),
                     )
@@ -100,10 +111,15 @@ fun TouchControllerOverlay(
             }
         }
 
+        val joystickRegion = if (joystick) hitRegions.firstNotNullOfOrNull { it as? TouchHitRegion.Dpad } else null
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(hitRegions, hapticsEnabled) {
+                    val capture = JoystickCapture()
+                    // Rolling a stick changes direction constantly; buzzing each time would be a nuisance.
+                    val silent = joystickRegion?.let { setOf(it.up, it.down, it.left, it.right) }.orEmpty()
                     awaitPointerEventScope {
                         var previousButtons = emptySet<LogicalControl>()
                         var previousAxes = emptyMap<LogicalControl, Float>()
@@ -112,14 +128,18 @@ fun TouchControllerOverlay(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val pointers = event.changes
                                 .filter { it.pressed }
-                                .map { TouchPoint(it.position.x, it.position.y) }
-                            val frame = resolveTouchGestureFrame(hitRegions, pointers)
+                                .map { TrackedPoint(it.id.value, TouchPoint(it.position.x, it.position.y)) }
+                            val frame = resolveTouchGestureFrame(
+                                hitRegions,
+                                capture.apply(joystickRegion?.bounds, pointers),
+                            )
+                            joystickKnob = capture.knob
                             visualFrame = frame
                             if (
                                 hapticsEnabled &&
                                 shouldPerformTouchHaptic(
-                                    previousButtons,
-                                    frame.buttons,
+                                    previousButtons - silent,
+                                    frame.buttons - silent,
                                     previousMenuPressed,
                                     frame.menuPressed,
                                 )
@@ -155,6 +175,7 @@ fun TouchControllerOverlay(
                 val definition = resolved.definition
                 val center = avoidFold(definition.center, deviceProfile.foldingFeature)
                 val controlSize = renderedSize(definition, maxWidth, maxHeight)
+                    .let { if (joystick && resolved is ResolvedTouchControl.Dpad) it.scaled(joystickScale) else it }
                 val x = (maxWidth * center.x - controlSize.width / 2)
                     .coerceIn(0.dp, (maxWidth - controlSize.width).coerceAtLeast(0.dp))
                 val y = (maxHeight * center.y - controlSize.height / 2)
@@ -176,7 +197,9 @@ fun TouchControllerOverlay(
                             inputEnabled = false,
                             pressedOverride = resolved.descriptor.target in visualFrame.buttons,
                         )
-                        is ResolvedTouchControl.Dpad -> TouchDpad(
+                        is ResolvedTouchControl.Dpad -> if (joystick) {
+                            TouchJoystick(knob = joystickKnob, opacity = resolved.definition.opacity)
+                        } else TouchDpad(
                             directions = DpadLogicalControls(
                                 up = resolved.up.target,
                                 down = resolved.down.target,
@@ -220,7 +243,13 @@ internal fun shouldPerformTouchHaptic(
 ): Boolean = (currentButtons - previousButtons).isNotEmpty() ||
     (currentMenuPressed && !previousMenuPressed)
 
-internal data class RenderedTouchSize(val width: Dp, val height: Dp)
+internal data class RenderedTouchSize(val width: Dp, val height: Dp) {
+    fun scaled(factor: Float) = RenderedTouchSize(width * factor, height * factor)
+}
+
+/** Same edge limit as the drawing below, so touch area and picture always match. */
+internal fun centerWithin(center: Dp, size: Dp, available: Dp): Dp =
+    if (size >= available) size / 2 else center.coerceIn(size / 2, available - size / 2)
 
 internal fun renderedSize(
     definition: TouchControlDefinition,
