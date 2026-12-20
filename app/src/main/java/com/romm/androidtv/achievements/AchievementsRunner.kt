@@ -66,7 +66,7 @@ class AchievementsRunner(private val native: NativeLibretroHost) {
     fun start(user: String, token: String, gamePath: String) {
         pump = Thread({
             native.nativeAchievementsStart(user, token, gamePath)
-            val agent = "RomMulus/${BuildConfig.VERSION_NAME} " + String(native.nativeAchievementsUserAgent())
+            val agent = "AndROMeda/${BuildConfig.VERSION_NAME} " + String(native.nativeAchievementsUserAgent())
             var shownUntil = 0L
             while (!closed) {
                 native.nativeAchievementsTakeRequest(200)?.let { request -> runCatching { requests.execute { send(request, agent) } } }

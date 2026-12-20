@@ -220,7 +220,7 @@ fun AchievementsSettings(modifier: Modifier = Modifier) {
                     message = null
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
-                            AchievementsApi.login(name.trim(), password, "RomMulus/${BuildConfig.VERSION_NAME}")
+                            AchievementsApi.login(name.trim(), password, "AndROMeda/${BuildConfig.VERSION_NAME}")
                         }
                         message = when (result) {
                             is AchievementsLogin.Success -> if (account.save(result.user, result.token)) {

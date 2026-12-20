@@ -91,7 +91,7 @@ class TogetherController(
             val link = if (relay.isNotBlank()) {
                 invite.link(relay, game)
             } else {
-                "rommulus://join?c=$code" + invite.address?.let { "&a=$it" }.orEmpty()
+                "andromeda://join?c=$code" + invite.address?.let { "&a=$it" }.orEmpty()
             }
             _ui.update { it.copy(link = link) }
         }

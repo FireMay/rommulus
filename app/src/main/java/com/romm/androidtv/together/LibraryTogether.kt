@@ -183,7 +183,7 @@ class LibraryTogether(
             opened.start()
             val invite = Invite(code, RoomHost.tailscaleAddress()?.let { "$it:${opened.port}" })
             val link = if (BuildConfig.TOGETHER_RELAY.isNotBlank()) invite.link(BuildConfig.TOGETHER_RELAY, game)
-            else "rommulus://join?c=$code" + invite.address?.let { "&a=$it" }.orEmpty()
+            else "andromeda://join?c=$code" + invite.address?.let { "&a=$it" }.orEmpty()
             show(JoinState.Waiting(code, link, game))
         }
     }

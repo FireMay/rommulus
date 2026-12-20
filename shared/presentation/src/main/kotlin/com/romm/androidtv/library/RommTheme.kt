@@ -6,7 +6,7 @@ package com.romm.androidtv.library
  * app's `RommTvPalettes.forTheme`).
  */
 enum class RommTheme(val displayName: String) {
-    RomMulus("RomMulus"),
+    RomMulus("AndROMeda"),
     RomM("RomM"),
     Crimson("Crimson"),
     Mono("Monochrome"),

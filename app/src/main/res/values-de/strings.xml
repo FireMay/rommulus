@@ -34,8 +34,8 @@
     <string name="controller_capture_dialog_timeout">Keine Eingabe erkannt</string>
     <string name="controller_capture_dialog_no_device">Verbinde %1$s, um Tasten zu belegen</string>
     <string name="controller_capture_dialog_connected_label">Verbunden:\u0020</string>
-    <string name="onboarding_welcome_headline">Willkommen bei RomMulus</string>
-    <string name="onboarding_welcome_body">Willkommen bei RomMulus, der Begleit-App für RomM. Richten wir alles ein!</string>
+    <string name="onboarding_welcome_headline">Willkommen bei AndROMeda</string>
+    <string name="onboarding_welcome_body">Willkommen bei AndROMeda, der Begleit-App für RomM. Richten wir alles ein!</string>
     <string name="onboarding_continue">Weiter</string>
     <string name="onboarding_server_headline">Mit deinem RomM-Server verbinden</string>
     <string name="onboarding_server_instruction">Bitte gib die Adresse deines RomM-Servers ein</string>
@@ -246,6 +246,7 @@
     <string name="ui_not_logged_in">(nicht angemeldet)</string>
     <string name="ui_restore_default">Standard wiederherstellen</string>
     <string name="ui_server_address">Serveradresse</string>
+    <string name="about_credits">Nils Oldenburg · Nordlogic\nBasiert auf RomMulus von DEV-DUFORD, geändert im Dezember 2026. Lizenz: GNU GPL v3, ohne jede Gewährleistung.\nQuellcode: github.com/FireMay/rommulus (Zweig andromeda)</string>
     <string name="ui_privacy_notice">Datenschutzhinweis</string>
     <string name="ui_view_licenses">Lizenzen anzeigen</string>
     <string name="ui_current_theme">Aktuelles Design</string>
@@ -580,14 +581,14 @@
     <string name="pad_title">Handys als Controller</string>
     <string name="pad_home_button">Controller für den Fernseher</string>
     <string name="pad_qr_description">QR-Code zum Verbinden eines Handys</string>
-    <string name="pad_with_app">Mit der App: RomMulus auf dem Handy öffnen, „Controller für den Fernseher“ antippen und diesen Code eingeben:</string>
+    <string name="pad_with_app">Mit der App: AndROMeda auf dem Handy öffnen, „Controller für den Fernseher“ antippen und diesen Code eingeben:</string>
     <string name="pad_without_app">Ohne App: QR-Code mit der Kamera scannen. Das Handy muss im selben WLAN sein.</string>
     <string name="pad_nobody_yet">Noch kein Handy verbunden</string>
     <string name="pad_player_connected">Spieler %1$s: %2$s</string>
     <string name="pad_press_start">Drücke START auf dem Handy, um loszuspielen.</string>
     <string name="pad_play">Losspielen</string>
     <string name="pad_no_network">Kein Heimnetz gefunden. Verbinde dieses Gerät mit dem WLAN.</string>
-    <string name="pad_searching">Suche nach dem Fernseher… Starte dort ein Spiel in RomMulus. Beide Geräte müssen im selben WLAN sein.</string>
+    <string name="pad_searching">Suche nach dem Fernseher… Starte dort ein Spiel in AndROMeda. Beide Geräte müssen im selben WLAN sein.</string>
     <string name="pad_enter_address">Nicht gefunden? Adresse eingeben</string>
     <string name="pad_address_label">Adresse des Fernsehers, z. B. 192.168.178.50</string>
     <string name="pad_bad_address">Bitte gib eine Adresse aus deinem Heimnetz ein, z. B. 192.168.178.50.</string>
@@ -604,7 +605,7 @@
     <string name="pad_other_device">Anderes Gerät wählen</string>
     <string name="pad_player">Spieler %1$s</string>
     <string name="pad_menu_open">Menü auf dem Fernseher offen</string>
-    <string name="pad_update_app">RomMulus auf diesem Handy kennt diese Konsole noch nicht. Bitte aktualisiere die App.</string>
+    <string name="pad_update_app">AndROMeda auf diesem Handy kennt diese Konsole noch nicht. Bitte aktualisiere die App.</string>
     <string name="quit_anyway">Trotzdem beenden</string>
     <string name="quit_title">Spiel beenden?</string>
     <string name="quit_body">Möchtest du das Spiel wirklich beenden?</string>
@@ -636,7 +637,7 @@
     <string name="together_how_local">Das andere Gerät gibt diesen Code unter „Mitspielen“ ein. Es muss im selben Heimnetz sein und dasselbe Spiel in der Bibliothek haben.</string>
     <string name="together_share">Einladung verschicken</string>
     <string name="together_message">Spiel mit mir %1$s! %2$s</string>
-    <string name="together_message_code">Spiel mit mir %1$s! Wähle in RomMulus „Mitspielen“ und gib diesen Code ein: %2$s</string>
+    <string name="together_message_code">Spiel mit mir %1$s! Wähle in AndROMeda „Mitspielen“ und gib diesen Code ein: %2$s</string>
     <string name="together_waiting">Warte auf den anderen Spieler…</string>
     <string name="together_connecting">Verbinde…</string>
     <string name="together_playing">Ihr spielt zusammen</string>
@@ -668,7 +669,7 @@
     <string name="link_show_code">Code zeigen</string>
     <string name="handover_menu">Auf anderem Gerät weiterspielen</string>
     <string name="handover_sending">Wird übergeben…</string>
-    <string name="handover_sent">Öffne RomMulus auf dem anderen Gerät und spiel dort weiter.</string>
+    <string name="handover_sent">Öffne AndROMeda auf dem anderen Gerät und spiel dort weiter.</string>
     <string name="handover_failed">Die genaue Stelle konnte nicht übergeben werden. Dein normaler Spielstand ist gesichert.</string>
     <string name="handover_title">%1$s weiterspielen?</string>
     <string name="handover_text">Übergeben von %1$s. Du machst an genau derselben Stelle weiter.</string>

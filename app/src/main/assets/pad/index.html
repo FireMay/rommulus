@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>RomMulus Controller</title>
+<title>AndROMeda Controller</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 html,body{margin:0;height:100%;overflow:hidden;background:#0b0d16;color:#eef0fb;font:500 16px system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
@@ -39,13 +39,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b0d16;color:#eef0fb;
 <script>
 (function(){
 var de=(navigator.language||'de').toLowerCase().indexOf('de')===0;
-var T=de?{start:'Dieses Handy wird zum Controller für den Fernseher.',go:'Loslegen',app:'In der RomMulus-App öffnen',turn:'Bitte das Handy quer halten',player:'Spieler ',lost:'Verbindung zum Fernseher verloren. Läuft dort noch ein Spiel? Es wird automatisch neu versucht.',full:'Alle Plätze sind schon belegt.',link:'Dieser Link ist abgelaufen. Scanne den QR-Code auf dem Fernseher noch einmal.',menu:'Menü',open:' · Menü offen',stick:'Stick statt Kreuz',cross:'Kreuz statt Stick'}
-:{start:'This phone becomes a controller for the TV.',go:'Start',app:'Open in the RomMulus app',turn:'Please turn your phone sideways',player:'Player ',lost:'Connection to the TV was lost. Is a game still running? Retrying automatically.',full:'All player slots are taken.',link:'This link has expired. Scan the QR code on the TV again.',menu:'Menu',open:' · Menu open',stick:'Use a stick',cross:'Use the cross'};
+var T=de?{start:'Dieses Handy wird zum Controller für den Fernseher.',go:'Loslegen',app:'In der AndROMeda-App öffnen',turn:'Bitte das Handy quer halten',player:'Spieler ',lost:'Verbindung zum Fernseher verloren. Läuft dort noch ein Spiel? Es wird automatisch neu versucht.',full:'Alle Plätze sind schon belegt.',link:'Dieser Link ist abgelaufen. Scanne den QR-Code auf dem Fernseher noch einmal.',menu:'Menü',open:' · Menü offen',stick:'Stick statt Kreuz',cross:'Kreuz statt Stick'}
+:{start:'This phone becomes a controller for the TV.',go:'Start',app:'Open in the AndROMeda app',turn:'Please turn your phone sideways',player:'Player ',lost:'Connection to the TV was lost. Is a game still running? Retrying automatically.',full:'All player slots are taken.',link:'This link has expired. Scan the QR code on the TV again.',menu:'Menu',open:' · Menu open',stick:'Use a stick',cross:'Use the cross'};
 var $=function(i){return document.getElementById(i)},pad=$('pad'),info=$('info');
 document.documentElement.lang=de?'de':'en';
 $('msg').textContent=T.start;$('go').textContent=T.go;$('turn').textContent=T.turn;
 var token=(/[#&]t=([0-9a-f]+)/.exec(location.hash)||[])[1]||'';
-if(/Android/.test(navigator.userAgent)&&token){var a=$('app');a.hidden=false;a.textContent=T.app;a.href='rommulus://pad?h='+location.hostname+'&p='+(location.port||80)+'&t='+token}
+if(/Android/.test(navigator.userAgent)&&token){var a=$('app');a.hidden=false;a.textContent=T.app;a.href='andromeda://pad?h='+location.hostname+'&p='+(location.port||80)+'&t='+token}
 var id;try{id=sessionStorage.getItem('pad')}catch(e){}
 if(!id){id='web-'+Math.random().toString(36).slice(2)+Date.now().toString(36);try{sessionStorage.setItem('pad',id)}catch(e){}}
 var ws,layout=[],items=[],player=0,menu=false,state={b:0,a:[0,0,0,0]},last='',welcomed=false,stopped=false,ever=false,timer;

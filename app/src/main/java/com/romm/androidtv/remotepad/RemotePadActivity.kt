@@ -139,9 +139,9 @@ class RemotePadActivity : ComponentActivity() {
         openLink(intent)
     }
 
-    /** `rommulus://pad?h=address&p=port&t=token` from the browser pad's "open in app" link. */
+    /** `andromeda://pad?h=address&p=port&t=token` from the browser pad's "open in app" link. */
     private fun openLink(intent: Intent?) {
-        val link = intent?.data?.takeIf { it.scheme == "rommulus" && it.host == "pad" } ?: return
+        val link = intent?.data?.takeIf { it.scheme == "andromeda" && it.host == "pad" } ?: return
         val host = link.getQueryParameter("h").orEmpty()
         val port = link.getQueryParameter("p")?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return
         val token = link.getQueryParameter("t")?.takeIf { Regex("[0-9a-f]{32}").matches(it) } ?: return

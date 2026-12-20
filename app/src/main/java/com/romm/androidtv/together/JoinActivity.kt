@@ -5,11 +5,11 @@ import android.content.Intent
 import android.os.Bundle
 import com.romm.androidtv.MainActivity
 
-/** Receives `rommulus://join?c=CODE&a=HOST:PORT` from an invitation and hands it to the library. */
+/** Receives `andromeda://join?c=CODE&a=HOST:PORT` from an invitation and hands it to the library. */
 class JoinActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val link = intent?.data?.takeIf { it.scheme == "rommulus" && it.host == "join" && it.isHierarchical }
+        val link = intent?.data?.takeIf { it.scheme == "andromeda" && it.host == "join" && it.isHierarchical }
         val invite = Invite.parse(link?.getQueryParameter("c"), link?.getQueryParameter("a"))
         if (invite != null) {
             startActivity(

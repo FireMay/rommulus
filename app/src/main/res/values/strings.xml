@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">RomMulus</string>
+    <string name="app_name" translatable="false">AndROMeda</string>
 
     <!-- Controller Settings UI -->
     <string name="controller_settings_title">Controller Settings</string>
@@ -45,9 +45,9 @@
     <string name="controller_capture_dialog_connected_label">Connected: </string>
 
     <!-- First-run Onboarding -->
-    <string name="onboarding_logo_description" translatable="false">RomMulus</string>
-    <string name="onboarding_welcome_headline">Welcome to RomMulus</string>
-    <string name="onboarding_welcome_body">Welcome to RomMulus, a companion app to RomM. Let\u2019s get you setup!</string>
+    <string name="onboarding_logo_description" translatable="false">AndROMeda</string>
+    <string name="onboarding_welcome_headline">Welcome to AndROMeda</string>
+    <string name="onboarding_welcome_body">Welcome to AndROMeda, a companion app to RomM. Let\u2019s get you setup!</string>
     <string name="onboarding_continue">Continue</string>
 
     <string name="onboarding_server_headline">Connect to your RomM server</string>
@@ -271,6 +271,7 @@
     <string name="ui_not_logged_in">(not logged in)</string>
     <string name="ui_restore_default">Restore Default</string>
     <string name="ui_server_address">Server address</string>
+    <string name="about_credits">Nils Oldenburg · Nordlogic\nBased on RomMulus by DEV-DUFORD, modified in December 2026. Licensed under the GNU GPL v3, without any warranty.\nSource code: github.com/FireMay/rommulus (branch andromeda)</string>
     <string name="ui_privacy_notice">Privacy Notice</string>
     <string name="ui_view_licenses">View Licenses</string>
     <string name="ui_current_theme">Current theme</string>
@@ -605,14 +606,14 @@
     <string name="pad_title">Phones as controllers</string>
     <string name="pad_home_button">Controller for the TV</string>
     <string name="pad_qr_description">QR code for connecting a phone</string>
-    <string name="pad_with_app">With the app: open RomMulus on your phone, tap \"Controller for the TV\" and enter this code:</string>
+    <string name="pad_with_app">With the app: open AndROMeda on your phone, tap \"Controller for the TV\" and enter this code:</string>
     <string name="pad_without_app">Without the app: scan the QR code with the camera. The phone must be on the same Wi-Fi.</string>
     <string name="pad_nobody_yet">No phone connected yet</string>
     <string name="pad_player_connected">Player %1$s: %2$s</string>
     <string name="pad_press_start">Press START on the phone to play.</string>
     <string name="pad_play">Play</string>
     <string name="pad_no_network">No home network found. Connect this device to your Wi-Fi.</string>
-    <string name="pad_searching">Looking for a TV… Start a game in RomMulus there. Both devices must be on the same Wi-Fi.</string>
+    <string name="pad_searching">Looking for a TV… Start a game in AndROMeda there. Both devices must be on the same Wi-Fi.</string>
     <string name="pad_enter_address">Not found? Enter the address</string>
     <string name="pad_address_label">Address of the TV, e.g. 192.168.178.50</string>
     <string name="pad_bad_address">Please enter an address from your home network, e.g. 192.168.178.50.</string>
@@ -629,7 +630,7 @@
     <string name="pad_other_device">Choose another device</string>
     <string name="pad_player">Player %1$s</string>
     <string name="pad_menu_open">Menu open on the TV</string>
-    <string name="pad_update_app">This phone\'s RomMulus does not know this console yet. Please update the app.</string>
+    <string name="pad_update_app">This phone\'s AndROMeda does not know this console yet. Please update the app.</string>
     <string name="quit_anyway">Quit anyway</string>
     <string name="quit_title">Quit game?</string>
     <string name="quit_body">Are you sure you want to quit?</string>
@@ -661,7 +662,7 @@
     <string name="together_how_local">The other device enters this code under “Join a game”. It must be in the same home network and have the same game in its library.</string>
     <string name="together_share">Send invitation</string>
     <string name="together_message">Play %1$s with me! %2$s</string>
-    <string name="together_message_code">Play %1$s with me! In RomMulus choose “Join a game” and enter this code: %2$s</string>
+    <string name="together_message_code">Play %1$s with me! In AndROMeda choose “Join a game” and enter this code: %2$s</string>
     <string name="together_waiting">Waiting for the other player…</string>
     <string name="together_connecting">Connecting…</string>
     <string name="together_playing">You are playing together</string>
@@ -693,7 +694,7 @@
     <string name="link_show_code">Show code</string>
     <string name="handover_menu">Continue on another device</string>
     <string name="handover_sending">Handing over…</string>
-    <string name="handover_sent">Open RomMulus on the other device to continue.</string>
+    <string name="handover_sent">Open AndROMeda on the other device to continue.</string>
     <string name="handover_failed">The exact spot could not be handed over. Your normal save is kept.</string>
     <string name="handover_title">Continue %1$s?</string>
     <string name="handover_text">Handed over from %1$s. You continue at exactly the same spot.</string>

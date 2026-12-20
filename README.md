@@ -1,3 +1,9 @@
+> **AndROMeda** (branch `andromeda`) is a modified version of
+> [RomMulus](https://github.com/DEV-DUFORD/rommulus) by DEV-DUFORD, made by Nils Oldenburg · Nordlogic
+> in December 2026: German translation, phone as controller, playing together, link cable, handing a
+> game over to another device and RetroAchievements. It is not published or supported by the RomMulus
+> author. License: GPLv3, as the original. The original README follows.
+
 <p align="center">
   <img src="docs/images/hero-banner.webp" alt="RomMulus — Your RomM Library, Playable Anywhere" width="100%" />
 </p>

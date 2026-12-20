@@ -88,7 +88,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="rommulus" android:host="pad" />
+                <data android:scheme="andromeda" android:host="pad" />
             </intent-filter>
         </activity>
 
@@ -103,7 +103,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="rommulus" android:host="join" />
+                <data android:scheme="andromeda" android:host="join" />
             </intent-filter>
         </activity>
 

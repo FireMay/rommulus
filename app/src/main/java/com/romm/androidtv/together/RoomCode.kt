@@ -37,7 +37,7 @@ data class Invite(val code: String, val address: String? = null) {
     }
 
     companion object {
-        /** `rommulus://join?c=CODE&a=HOST:PORT` */
+        /** `andromeda://join?c=CODE&a=HOST:PORT` */
         fun parse(code: String?, address: String?): Invite? {
             val valid = code?.let(RoomCode::parse) ?: return null
             return Invite(valid, address?.takeIf { Regex("\\d{1,3}(\\.\\d{1,3}){3}:\\d{1,5}").matches(it) })

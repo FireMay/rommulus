@@ -763,6 +763,13 @@ fun SettingsScreen(
             value = uiState.appVersion,
         )
 
+        Text(
+            text = stringResource(R.string.about_credits),
+            style = MaterialTheme.typography.bodySmall,
+            color = RommTvColors.TextSecondary,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+
         Spacer(modifier = Modifier.height(24.dp))
 
         // Open-source licenses: a fused list of Google's auto-generated notices for every

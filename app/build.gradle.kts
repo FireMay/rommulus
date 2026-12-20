@@ -40,12 +40,12 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "com.devduford.tv.rommulus"
+        applicationId = "de.nordlogic.andromeda"
         // Fire OS 6 (Fire TV Stick 2nd/3rd gen, 4K 1st gen) is Android 7.1.
         minSdk = 25
         targetSdk = 36
-        versionCode = 5001
-        versionName = "0.5.1"
+        versionCode = 10000
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
