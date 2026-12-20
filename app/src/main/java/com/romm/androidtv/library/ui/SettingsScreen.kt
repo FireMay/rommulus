@@ -762,6 +762,7 @@ fun SettingsScreen(
             label = stringResource(R.string.ui_version),
             value = uiState.appVersion,
         )
+        com.romm.androidtv.update.UpdateSettings(Modifier.padding(top = 8.dp))
 
         Text(
             text = stringResource(R.string.about_credits),

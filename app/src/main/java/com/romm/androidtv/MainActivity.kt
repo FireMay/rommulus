@@ -833,6 +833,7 @@ class MainActivity : ComponentActivity() {
         }
         Log.d(DIAG_TAG, "MainActivity.onCreate: appMode=${appMode.name}")
         if (savedInstanceState == null) openInvite(intent)
+        if (appMode == OnboardingRoutingPolicy.AppMode.MAIN) com.romm.androidtv.update.UpdateCenter.checkQuietly(this)
         lifecycleScope.launch {
             // Another device may hand a game over at any time while the library is open.
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -1570,7 +1571,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-                if (appMode == OnboardingRoutingPolicy.AppMode.MAIN) together.Overlay()
+                if (appMode == OnboardingRoutingPolicy.AppMode.MAIN) {
+                    com.romm.androidtv.update.UpdateNotice()
+                    together.Overlay()
+                }
                 // Input lock during game preparation + fade-to-black transition into emulation.
                 LaunchTransitionOverlay()
             }

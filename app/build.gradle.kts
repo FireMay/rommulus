@@ -44,8 +44,8 @@ android {
         // Fire OS 6 (Fire TV Stick 2nd/3rd gen, 4K 1st gen) is Android 7.1.
         minSdk = 25
         targetSdk = 36
-        versionCode = 10000
-        versionName = "1.0.0"
+        versionCode = 10100
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -61,6 +61,11 @@ android {
         // within one home network or Tailscale.
         val togetherRelay = (project.findProperty("togetherRelay") as String?) ?: localProp("together.relay", "")
         buildConfigField("String", "TOGETHER_RELAY", "\"$togetherRelay\"")
+
+        // Describes the newest published version; written by tools/publish-update.sh.
+        val updateFeed = (project.findProperty("updateFeed") as String?)
+            ?: "https://raw.githubusercontent.com/FireMay/rommulus/andromeda-apk/update.json"
+        buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
 
         // Controller-config artwork highlighting: opt-in via env var, defaulted off.
         // Checks the real environment first, then local.properties, so CI/dev shells

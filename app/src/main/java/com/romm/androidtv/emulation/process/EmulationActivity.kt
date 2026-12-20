@@ -384,6 +384,9 @@ class EmulationActivity : ComponentActivity() {
     private var handoverState: File? = null
     private var openLinkLobby = false
 
+    /** What the game showed when the menu was opened; goes with a save state. */
+    @Volatile private var pausePicture: android.graphics.Bitmap? = null
+
     private fun setUpTogether(coreId: String?, contentPath: String, savePath: String) {
         if (!isLinked && !TogetherController.supportsCoop(coreId)) return
         val contents = if (isLinked) {
@@ -970,6 +973,17 @@ class EmulationActivity : ComponentActivity() {
                                 role = togetherRole,
                                 onHandOver = if (coreId != null && togetherRole == null) ::handOver else null,
                                 onLinkCable = if (TogetherController.supportsLink(coreId) && togetherRole == null) ::goToLinkLobby else null,
+                                // Two connected games must stay in step, so only for a game of one's own.
+                                saveStates = if (coreId != null && contentPath != null && togetherRole == null) {
+                                    com.romm.androidtv.savestates.SaveStates(
+                                        com.romm.androidtv.savestates.SaveStates.folder(filesDir, savePath, coreId),
+                                        host::nativeCheckpointState,
+                                        host::nativeRestoreState,
+                                    )
+                                } else {
+                                    null
+                                },
+                                picture = { pausePicture },
                             ),
                             onStop = { finishAndDeliverResult() },
                             onQuitAnywayAfterSaveFailure = { finishAndDeliverResult(forceQuitOnSaveFailure = true) },
@@ -1142,6 +1156,8 @@ class EmulationActivity : ComponentActivity() {
      */
     private fun checkpointForPauseMenu() {
         if (!sessionStarted) return
+        pausePicture = null
+        com.romm.androidtv.savestates.captureGamePicture(window.decorView) { pausePicture = it }
         pendingPauseCheckpoint = try {
             checkpointExecutor.submit { checkpointIfRunning() }
         } catch (_: Exception) {
@@ -1563,6 +1579,7 @@ internal fun pauseOverlayOnBackground(current: PauseOverlay): PauseOverlay = whe
     PauseOverlay.PHONE_CONTROLLERS,
     PauseOverlay.TOGETHER,
     PauseOverlay.ACHIEVEMENTS,
+    PauseOverlay.SAVE_STATES,
     PauseOverlay.VIDEO_OPTIONS,
     PauseOverlay.CONTROLLER_SETTINGS,
     PauseOverlay.TOUCH_CONTROLLER_SETTINGS -> current
@@ -1604,6 +1621,8 @@ private class GameExtras(
     val role: String?,
     val onHandOver: (() -> Unit)?,
     val onLinkCable: (() -> Unit)?,
+    val saveStates: com.romm.androidtv.savestates.SaveStates?,
+    val picture: () -> android.graphics.Bitmap?,
 )
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -1831,6 +1850,14 @@ private fun EmulationScreen(
                     onBack = { pauseOverlay.value = PauseOverlay.MENU },
                 )
             }
+            if (overlayState == PauseOverlay.SAVE_STATES && extras.saveStates != null) {
+                com.romm.androidtv.savestates.SaveStatesScreen(
+                    states = extras.saveStates,
+                    picture = extras.picture,
+                    onLoaded = { pauseOverlay.value = PauseOverlay.CLOSED },
+                    onBack = { pauseOverlay.value = PauseOverlay.MENU },
+                )
+            }
             if (overlayState == PauseOverlay.MENU || overlayState == PauseOverlay.VIDEO_OPTIONS) {
                 PauseMenuOverlay(
                     enabled = overlayState == PauseOverlay.MENU,
@@ -1854,6 +1881,9 @@ private fun EmulationScreen(
                     },
                     onQuit = onStop,
                     more = buildList {
+                        if (togetherUi.phase != TogetherPhase.PLAYING && extras.saveStates != null) {
+                            add(R.string.state_title to { pauseOverlay.value = PauseOverlay.SAVE_STATES })
+                        }
                         if (extras.together != null && extras.role == null) {
                             add(R.string.together_menu to { pauseOverlay.value = PauseOverlay.TOGETHER })
                         }
@@ -1987,6 +2017,7 @@ enum class PauseOverlay {
     /** QR code and code for using phones as controllers; the core stays paused. */
     TOGETHER,
     ACHIEVEMENTS,
+    SAVE_STATES,
     PHONE_CONTROLLERS,
     /** The shared video-options dialog is visible; the core stays paused. */
     VIDEO_OPTIONS,
@@ -2021,6 +2052,7 @@ internal fun quickBackTransition(current: PauseOverlay): PauseOverlay = when (cu
     PauseOverlay.PHONE_CONTROLLERS -> PauseOverlay.CLOSED
     PauseOverlay.TOGETHER -> PauseOverlay.CLOSED
     PauseOverlay.ACHIEVEMENTS -> PauseOverlay.MENU
+    PauseOverlay.SAVE_STATES -> PauseOverlay.MENU
     PauseOverlay.VIDEO_OPTIONS -> PauseOverlay.MENU
     PauseOverlay.CONTROLLER_SETTINGS -> PauseOverlay.MENU
     PauseOverlay.TOUCH_CONTROLLER_SETTINGS -> PauseOverlay.MENU

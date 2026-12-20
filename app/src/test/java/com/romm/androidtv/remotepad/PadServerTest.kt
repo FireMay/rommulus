@@ -124,7 +124,7 @@ class PadServerTest {
     @Test
     fun `serves only the pad page`() {
         fun get(path: String) = http.newCall(Request.Builder().url("http://127.0.0.1:$port$path").build()).execute()
-        get("/").use { assertThat(it.body!!.string()).contains("RomMulus Controller") }
+        get("/").use { assertThat(it.body!!.string()).contains("AndROMeda Controller") }
         get("/../../etc/passwd").use { assertThat(it.code).isEqualTo(404) }
     }
 
