@@ -189,8 +189,6 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(12.dp))
         ServerSearch(autoStart = false, onPick = viewModel::onOriginTextChanged)
         Spacer(modifier = Modifier.height(12.dp))
-        com.romm.androidtv.network.ServerAlternatesSettings(savedFor = uiState.originText, touch = profile.hasTouchscreen)
-        Spacer(modifier = Modifier.height(12.dp))
 
         if (profile.usePortraitTouchLayout) {
             FlowRow(
@@ -299,6 +297,10 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(32.dp))
+
+        Spacer(modifier = Modifier.height(20.dp))
+        com.romm.androidtv.network.ServerAlternatesSettings(savedFor = uiState.originText, touch = profile.hasTouchscreen)
+        Spacer(modifier = Modifier.height(12.dp))
 
         // ---- Session section (username/password + login) ----
         Text(

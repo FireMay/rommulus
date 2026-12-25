@@ -44,8 +44,8 @@ android {
         // Fire OS 6 (Fire TV Stick 2nd/3rd gen, 4K 1st gen) is Android 7.1.
         minSdk = 25
         targetSdk = 36
-        versionCode = 10101
-        versionName = "1.1.1"
+        versionCode = 10200
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
