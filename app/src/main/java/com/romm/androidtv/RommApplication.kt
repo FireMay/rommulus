@@ -23,6 +23,7 @@ class RommApplication : Application(), Configuration.Provider, ImageLoaderFactor
     override fun onCreate() {
         super.onCreate()
         RommLog.sink = AndroidLogSink
+        com.romm.androidtv.network.ServerAlternates.init(this)
     }
 
     override val workManagerConfiguration: Configuration = Configuration.Builder()
@@ -31,6 +32,8 @@ class RommApplication : Application(), Configuration.Provider, ImageLoaderFactor
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .components { add(SvgDecoder.Factory()) }
+        // Covers come from the RomM server, so they follow its address too.
+        .okHttpClient { com.romm.androidtv.network.RommOkHttpClient.build() }
         .build()
 
     companion object {

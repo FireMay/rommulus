@@ -727,4 +727,14 @@
     <string name="update_permission">Allow AndROMeda to install apps, go back and choose “Install now” again.</string>
     <string name="update_permission_manual">Allow AndROMeda to install unknown apps in the device settings, then choose “Install now” again.</string>
     <string name="state_automatic_note">Takes you back to where you were before you last loaded a save state.</string>
+    <string name="alt_title">More addresses of this server</string>
+    <string name="alt_hint">The app uses whichever address answers, e.g. the home network address at home and the Tailscale address on the go. Save states and saves stay the same.</string>
+    <string name="alt_add">Add</string>
+    <string name="alt_remove">Remove</string>
+    <string name="alt_field">Further address</string>
+    <string name="alt_invalid">This is not a valid address, or it is already in the list.</string>
+    <string name="alt_in_use">Connected via: %1$s</string>
+    <string name="alt_none">None of the addresses answers right now.</string>
+    <string name="alt_check">Check now</string>
+    <string name="alt_checking">Checking…</string>
 </resources>

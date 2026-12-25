@@ -702,4 +702,14 @@
     <string name="update_permission">Erlaube AndROMeda das Installieren von Apps, geh zurück und wähle noch einmal „Jetzt installieren“.</string>
     <string name="update_permission_manual">Erlaube AndROMeda in den Geräteeinstellungen das Installieren unbekannter Apps und wähle dann noch einmal „Jetzt installieren“.</string>
     <string name="state_automatic_note">Bringt dich dorthin zurück, wo du vor dem letzten Laden warst.</string>
+    <string name="alt_title">Weitere Adressen dieses Servers</string>
+    <string name="alt_hint">Die App nimmt die Adresse, die gerade antwortet, z. B. zu Hause die Heimnetz-Adresse und unterwegs die Tailscale-Adresse. Spielstände und Speicherpunkte bleiben dieselben.</string>
+    <string name="alt_add">Hinzufügen</string>
+    <string name="alt_remove">Entfernen</string>
+    <string name="alt_field">Weitere Adresse</string>
+    <string name="alt_invalid">Das ist keine gültige Adresse, oder sie steht schon in der Liste.</string>
+    <string name="alt_in_use">Verbunden über: %1$s</string>
+    <string name="alt_none">Gerade antwortet keine der Adressen.</string>
+    <string name="alt_check">Jetzt prüfen</string>
+    <string name="alt_checking">Wird geprüft…</string>
 </resources>

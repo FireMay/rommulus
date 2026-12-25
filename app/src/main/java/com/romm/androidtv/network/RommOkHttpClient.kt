@@ -35,6 +35,15 @@ object RommOkHttpClient {
     /** The shared CookieSync instance — accessible for manual flush/sync. */
     val cookieSyncJar: RomMCookieSync get() = cookieSync
 
+    /** Cookies stay filed under the saved address when a request went to another address of it. */
+    private val addressAwareJar = object : CookieJar {
+        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) =
+            cookieSync.saveFromResponse(ServerAlternates.toPrimary(url), cookies)
+
+        override fun loadForRequest(url: HttpUrl): List<Cookie> =
+            cookieSync.loadForRequest(ServerAlternates.toPrimary(url))
+    }
+
     /**
      * Build the client. Reuses the same client instance after first call.
      */
@@ -43,7 +52,8 @@ object RommOkHttpClient {
         hostnameVerifier: HostnameVerifier? = null
     ): okhttp3.OkHttpClient {
         val builder = okhttp3.OkHttpClient.Builder()
-            .cookieJar(cookieSync)
+            .cookieJar(addressAwareJar)
+            .addInterceptor(ServerAlternates.Rewriter())
 
         // Default strict hostname verification using the system default
         if (hostnameVerifier == null) {
@@ -118,14 +128,15 @@ object RommOkHttpClient {
             .cookieJar(
                 object : CookieJar {
                     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                        if (tokenProvider() == null) cookieSync.saveFromResponse(url, cookies)
+                        if (tokenProvider() == null) addressAwareJar.saveFromResponse(url, cookies)
                     }
 
                     override fun loadForRequest(url: HttpUrl): List<Cookie> =
-                        if (tokenProvider() != null) emptyList() else cookieSync.loadForRequest(url)
+                        if (tokenProvider() != null) emptyList() else addressAwareJar.loadForRequest(url)
                 },
             )
-            .addInterceptor(com.romm.androidtv.romm.BearerAuthInterceptor(originProvider, tokenProvider))
+            // Before the address rewrite: the token belongs to the saved address.
+            .apply { interceptors().add(0, com.romm.androidtv.romm.BearerAuthInterceptor(originProvider, tokenProvider)) }
             .build()
 }
 
